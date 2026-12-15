@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walk it with us – South Waikato</title>
+<link rel="stylesheet" href="https://js.arcgis.com/4.31/esri/themes/light/main.css">
+<style>
+:root{--ink:#10232b;--bg:#f4f7f8;--accent:#ff8a00;--teal:#00807f}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 16px;background:#123c5a;color:#fff}
+header h1{font-size:18px;margin:0 12px 0 0;font-weight:600}
+header button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #ffffff55;background:transparent;color:#fff;cursor:pointer}
+header button.on{background:#fff;color:#123c5a}
+header label{margin-left:auto;display:flex;gap:8px;align-items:center}
+header input[type=number]{width:70px;font:inherit;padding:4px 6px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);min-height:0}
+@media(max-width:800px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}}
+#left{background:#000;display:flex;flex-direction:column;justify-content:center;min-height:0}
+video{width:100%;max-height:100%;background:#000}
+#info{color:#cfe;padding:8px 12px;font-size:13px}
+#map{min-height:300px}
+</style></head>
+<body>
+<header>
+  <h1>Walk it with us</h1>
+  <button id="b1" class="on">Walk 1: The Warehouse</button>
+  <button id="b2">Walk 2: Main street</button>
+  <label title="Seconds the video starts after the GPS log. Nudge until the dot matches the picture.">Sync offset (s) <input id="off" type="number" step="0.5"></label>
+  <label><input id="follow" type="checkbox" checked> Follow</label>
+</header>
+<main>
+  <div id="left"><video id="vid" controls playsinline></video>
+  <div id="info">Play the video and the orange dot follows you. Drag the dot along the line, or click the line, to move the video there.</div></div>
+  <div id="map"></div>
+</main>
+<script>
+// Walks: video file, GPS track, and how many seconds into the GPS log the video starts
+// (found by matching turns in the video with turns in the track).
+const TRACKS = {"1":[[0.0,-38.22013881,175.87358803],[1.0,-38.22012797,175.87357655],[2.0,-38.22009615,175.87362408],[3.0,-38.22009096,175.87363339],[4.0,-38.22009567,175.87362547],[5.0,-38.22009085,175.87363231],[6.0,-38.21995786,175.87354241],[7.0,-38.21996846,175.87353957],[8.0,-38.21997071,175.87354284],[9.0,-38.21997106,175.87354733],[10.0,-38.21995083,175.87353154],[11.0,-38.21994334,175.87353507],[12.0,-38.21992734,175.87353686],[13.0,-38.21992211,175.87352477],[14.0,-38.21991038,175.87351797],[15.0,-38.21990027,175.8735117],[16.0,-38.21988936,175.87350501],[17.0,-38.21987876,175.87350057],[18.0,-38.21986729,175.87349683],[19.0,-38.21985731,175.87348937],[20.0,-38.21984827,175.87348139],[21.0,-38.21983802,175.87347397],[22.0,-38.21982807,175.87346772],[23.0,-38.21981944,175.87346348],[24.0,-38.21980833,175.87345879],[25.0,-38.21979501,175.87345511],[26.0,-38.21978297,175.87345275],[27.0,-38.21977355,175.87344875],[28.0,-38.21976273,175.87344336],[29.0,-38.21975263,175.87343601],[30.0,-38.2197496,175.87342697],[31.0,-38.21974223,175.87341996],[32.0,-38.21973266,175.87341328],[33.0,-38.21972102,175.87340974],[34.0,-38.21971014,175.87340397],[35.0,-38.2196993,175.87339621],[36.0,-38.21968898,175.8733901],[37.0,-38.21967744,175.87338463],[38.0,-38.21966671,175.87337804],[39.0,-38.21965578,175.87336977],[40.0,-38.21964502,175.87336219],[41.0,-38.21963546,175.87335653],[42.0,-38.21962562,175.87335024],[43.0,-38.21961592,175.87334316],[44.0,-38.21960503,175.87333424],[45.0,-38.21959444,175.87332736],[46.0,-38.21958471,175.87331928],[47.0,-38.21957582,175.87330866],[48.0,-38.21956883,175.87329997],[49.0,-38.21956109,175.8732889],[50.0,-38.21955331,175.87328133],[51.0,-38.21954523,175.87326898],[52.0,-38.21954165,175.87325673],[53.0,-38.21953976,175.8732423],[54.0,-38.21953625,175.87323218],[55.0,-38.21953784,175.87321965],[56.0,-38.21954287,175.87320586],[57.0,-38.2195443,175.87319087],[58.0,-38.21954919,175.87317666],[59.0,-38.21954884,175.8731605],[60.0,-38.21953981,175.87314534],[61.0,-38.21952558,175.87313512],[62.0,-38.21951337,175.87312515],[63.0,-38.21949768,175.87311499],[64.0,-38.21948229,175.87310746],[65.0,-38.21946773,175.87309878],[66.0,-38.21945305,175.87309111],[67.0,-38.21943931,175.87308363],[68.0,-38.21942522,175.87307673],[69.0,-38.21941152,175.87306841],[70.0,-38.21939719,175.87306141],[71.0,-38.21938273,175.87305469],[72.0,-38.21936875,175.87304853],[73.0,-38.21935618,175.87304229],[74.0,-38.21934325,175.87303805],[75.0,-38.2193306,175.87303899],[76.0,-38.21931801,175.87303852],[77.0,-38.21930384,175.87303423],[78.0,-38.21929055,175.87303276],[79.0,-38.21927668,175.87302972],[80.0,-38.21926287,175.87302358],[81.0,-38.21924896,175.87301671],[82.0,-38.21923486,175.87301166],[83.0,-38.21922157,175.87300765],[84.0,-38.21920894,175.87300194],[85.0,-38.21919634,175.87299722],[86.0,-38.21918393,175.87299561],[87.0,-38.21917115,175.87299123],[88.0,-38.21915901,175.87298447],[89.0,-38.21914768,175.87297862],[90.0,-38.21913969,175.87296726],[91.0,-38.21913221,175.87295469],[92.0,-38.21913127,175.87293851],[93.0,-38.21912732,175.87292858],[94.0,-38.21911986,175.8729296],[95.0,-38.21911448,175.87293487],[96.0,-38.21911322,175.87294004],[97.0,-38.21911309,175.87294124]],"2":[[0.0,-38.21827754,175.87070895],[1.0,-38.21829158,175.87071467],[2.0,-38.21829605,175.87071295],[3.0,-38.2182962,175.87071445],[4.0,-38.21829368,175.87071225],[5.0,-38.21829177,175.87071089],[6.0,-38.21829187,175.87070989],[7.0,-38.21829423,175.87070785],[8.0,-38.21829499,175.87070733],[9.0,-38.21829584,175.87070701],[10.0,-38.21830398,175.87070807],[11.0,-38.21831885,175.87071045],[12.0,-38.21833277,175.870714],[13.0,-38.21834307,175.87071137],[14.0,-38.21835536,175.87072109],[15.0,-38.21836839,175.87072524],[16.0,-38.21838155,175.87073288],[17.0,-38.21839524,175.87073921],[18.0,-38.21840928,175.87074594],[19.0,-38.21842299,175.87075278],[20.0,-38.21843763,175.87075989],[21.0,-38.2184524,175.87077066],[22.0,-38.21846591,175.87078056],[23.0,-38.21847967,175.87079202],[24.0,-38.21849382,175.87080252],[25.0,-38.21850876,175.87081386],[26.0,-38.21852321,175.87082442],[27.0,-38.21853727,175.87083102],[28.0,-38.21854909,175.87083212],[29.0,-38.21856084,175.87083423],[30.0,-38.21857207,175.87083647],[31.0,-38.21858571,175.87083998],[32.0,-38.21859962,175.87084241],[33.0,-38.21861115,175.87084643],[34.0,-38.21862172,175.87084937],[35.0,-38.21863089,175.87085627],[36.0,-38.2186425,175.87086227],[37.0,-38.21865571,175.87086863],[38.0,-38.21866971,175.87087455],[39.0,-38.21868335,175.87088237],[40.0,-38.21869789,175.87088887],[41.0,-38.21871131,175.87089795],[42.0,-38.21872263,175.87090773],[43.0,-38.21873503,175.8709191],[44.0,-38.21874783,175.87092785],[45.0,-38.21876043,175.8709362],[46.0,-38.2187732,175.87094364],[47.0,-38.21878739,175.87095154],[48.0,-38.21880027,175.87096015],[49.0,-38.21881331,175.87096748],[50.0,-38.21882816,175.87097409],[51.0,-38.21884158,175.87098304],[52.0,-38.21885575,175.87099104],[53.0,-38.21886882,175.87099888],[54.0,-38.21888101,175.87100641],[55.0,-38.21889432,175.87101345],[56.0,-38.21890702,175.8710198],[57.0,-38.21891983,175.87102598],[58.0,-38.21893223,175.87103149],[59.0,-38.21894336,175.87103989],[60.0,-38.2189559,175.87105005],[61.0,-38.21896938,175.87106079],[62.0,-38.21898272,175.87107237],[63.0,-38.21899752,175.87107502],[64.0,-38.21901066,175.87107499],[65.0,-38.21902421,175.87107708],[66.0,-38.21903778,175.87108042],[67.0,-38.21905285,175.87108391],[68.0,-38.21906672,175.87108664],[69.0,-38.21908077,175.87109119],[70.0,-38.21909438,175.871098],[71.0,-38.21910407,175.8711034],[72.0,-38.21911369,175.87111035],[73.0,-38.21912442,175.87111814],[74.0,-38.21913647,175.87112669],[75.0,-38.21914803,175.87113392],[76.0,-38.21916035,175.87114173],[77.0,-38.21917282,175.87114985],[78.0,-38.2191839,175.87115479],[79.0,-38.21919599,175.87116091],[80.0,-38.21920849,175.87116712],[81.0,-38.21922239,175.87117372],[82.0,-38.21923616,175.87118225],[83.0,-38.21924959,175.87118904],[84.0,-38.21926248,175.87119641],[85.0,-38.2192752,175.87120393],[86.0,-38.21928772,175.87121112],[87.0,-38.21930117,175.87121643],[88.0,-38.21931406,175.87122428],[89.0,-38.21932664,175.8712321],[90.0,-38.21933884,175.87123747],[91.0,-38.21935072,175.87124163],[92.0,-38.21936314,175.87125086],[93.0,-38.21937696,175.8712575],[94.0,-38.21939007,175.87126358],[95.0,-38.21940306,175.87127027],[96.0,-38.21941697,175.87127733],[97.0,-38.21943012,175.87128424],[98.0,-38.21944317,175.87128978],[99.0,-38.2194567,175.87129267],[100.0,-38.21946947,175.87129807],[101.0,-38.21948122,175.87130469],[102.0,-38.21949316,175.87131041],[103.0,-38.21950584,175.87131344],[104.0,-38.21950678,175.87130809],[105.0,-38.21950518,175.87130442],[106.0,-38.21950474,175.87130352]]};
+const WALKS = {
+  1: {video: "walk1-warehouse.mp4", track: TRACKS["1"], offset: 7},
+  2: {video: "walk2-main-street.mp4", track: TRACKS["2"], offset: 9}
+};
+</script>
+<script src="https://js.arcgis.com/4.31/"></script>
+<script>
+require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTileLayer","esri/views/MapView",
+         "esri/Graphic","esri/layers/GraphicsLayer","esri/geometry/Polyline","esri/geometry/Point"],
+(Map, Basemap, TileLayer, VectorTileLayer, MapView, Graphic, GraphicsLayer, Polyline, Point) => {
+  const basemap = new Basemap({
+    baseLayers: [new TileLayer({url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"})],
+    referenceLayers: [new VectorTileLayer({portalItem: {id: "30d6b8271e1849cd9c3042060001f425"}})]
+  });
+  const gl = new GraphicsLayer();
+  const view = new MapView({container: "map", map: new Map({basemap, layers: [gl]}), zoom: 18,
+                            center: [175.873, -38.22], constraints: {snapToZoom: false}});
+  const vid = document.getElementById("vid"), off = document.getElementById("off"), follow = document.getElementById("follow");
+  let walk, line, done, dot;
+
+  const pos = t => {               // position on the track at track time t (linear between fixes)
+    const p = walk.track;
+    if (t <= p[0][0]) return p[0];
+    for (let i = 1; i < p.length; i++) if (p[i][0] >= t) {
+      const a = p[i-1], b = p[i], f = (t - a[0]) / ((b[0] - a[0]) || 1);
+      return [t, a[1] + (b[1]-a[1]) * f, a[2] + (b[2]-a[2]) * f];
+    }
+    return p[p.length-1];
+  };
+  const path = pts => new Polyline({paths: [pts.map(p => [p[2], p[1]])], spatialReference: {wkid: 4326}});
+
+  function load(n) {
+    walk = WALKS[n];
+    document.getElementById("b1").classList.toggle("on", n == 1);
+    document.getElementById("b2").classList.toggle("on", n == 2);
+    off.value = walk.offset;
+    vid.src = encodeURI(walk.video);
+    gl.removeAll();
+    line = new Graphic({geometry: path(walk.track), symbol: {type: "simple-line", color: [255,255,255,0.9], width: 6}});
+    done = new Graphic({geometry: path(walk.track.slice(0,1)), symbol: {type: "simple-line", color: [255,138,0], width: 5}});
+    dot = new Graphic({geometry: new Point({longitude: walk.track[0][2], latitude: walk.track[0][1]}),
+      symbol: {type: "simple-marker", color: [255,138,0], size: 16, outline: {color: "white", width: 3}}});
+    gl.addMany([line, done, dot]);
+    view.when(() => view.goTo({target: line.geometry.extent.expand(1.6)}));
+    update();
+  }
+
+  function update() {
+    if (!walk) return;
+    const t = vid.currentTime + (+off.value || 0);
+    const p = pos(t);
+    dot.geometry = new Point({longitude: p[2], latitude: p[1]});
+    done.geometry = path(walk.track.filter(q => q[0] <= t).concat([p]));
+    if (follow.checked && !vid.paused && view.extent && !view.extent.expand(0.6).contains(dot.geometry))
+      view.goTo(dot.geometry, {duration: 600});
+  }
+
+  // keep the dot moving smoothly while playing
+  const tick = () => { update(); if (!vid.paused) requestAnimationFrame(tick); };
+  vid.addEventListener("play", tick);
+  vid.addEventListener("seeked", update);
+  off.addEventListener("input", update);
+
+  // nearest point on the track to a map point: returns track time and distance (m)
+  function nearest(m) {
+    const k = Math.cos(m.latitude * Math.PI / 180), p = walk.track;
+    let best = {t: p[0][0], d: Infinity};
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i-1], b = p[i];
+      const ax = a[2]*k, ay = a[1], bx = b[2]*k, by = b[1], mx = m.longitude*k, my = m.latitude;
+      const dx = bx-ax, dy = by-ay, L = dx*dx + dy*dy;
+      const f = L ? Math.max(0, Math.min(1, ((mx-ax)*dx + (my-ay)*dy) / L)) : 0;
+      const d = Math.hypot(mx-(ax+dx*f), my-(ay+dy*f)) * 111320;
+      if (d < best.d) best = {t: a[0] + (b[0]-a[0]) * f, d};
+    }
+    return best;
+  }
+  const seekTo = t => {                       // track time -> video time, kept inside the video
+    const vt = t - (+off.value || 0), max = (vid.duration || 1e9) - 0.05;
+    vid.currentTime = Math.max(0, Math.min(max, vt));
+    update();
+  };
+
+  // drag the dot: it slides along the line and the video follows
+  let dragging = false;
+  view.on("drag", e => {
+    if (e.action === "start") {
+      view.hitTest(e, {include: [gl]}).then(r => {
+        if (r.results.some(x => x.graphic === dot)) { dragging = true; vid.pause(); }
+      });
+    }
+    if (dragging || e.action === "start") e.stopPropagation();   // don't pan the map while dragging
+    if (!dragging) return;
+    const m = view.toMap(e);
+    if (m) seekTo(nearest(m).t);
+    if (e.action === "end") dragging = false;
+  });
+  // a hand cursor over the dot
+  view.on("pointer-move", e => view.hitTest(e, {include: [gl]}).then(r =>
+    view.container.style.cursor = r.results.some(x => x.graphic === dot) ? "grab" : ""));
+
+  // click the line: jump the video to the nearest GPS fix
+  view.on("click", e => {
+    const m = e.mapPoint; if (!m || dragging) return;
+    const n = nearest(m);
+    if (n.d > 40) return;                               // more than 40 m from the line: ignore
+    const vt = n.t - (+off.value || 0);
+    if (vt < 0 || (vid.duration && vt > vid.duration))
+      document.getElementById("info").textContent = "No video for that part of the walk (the GPS log ran a little longer).";
+    else seekTo(n.t);
+  });
+
+  document.getElementById("b1").onclick = () => load(1);
+  document.getElementById("b2").onclick = () => load(2);
+  load(1);
+});
+</script>
+</body></html>
