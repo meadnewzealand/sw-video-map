@@ -32,13 +32,17 @@ video{width:100%;max-height:100%;background:#000}
 #map{min-height:300px}
 #find input{font:inherit;padding:6px 10px;border-radius:6px;border:0;width:min(260px,60vw)}
 #status{font-size:13px;color:#cfe3ee;flex-basis:100%}
+#layers{position:relative}
+#layers summary{cursor:pointer;padding:7px 12px;border:1px solid #ffffff66;border-radius:6px;list-style:none}
+#laylist{position:absolute;right:0;top:110%;z-index:20;background:#fff;color:var(--ink);border-radius:8px;padding:8px 12px;box-shadow:0 6px 20px #0005;min-width:190px}
+#laylist label{display:flex;gap:8px;align-items:center;padding:5px 0;white-space:nowrap}
 #passing{color:#fff;font-weight:600;padding:8px 12px 0;background:var(--deep);min-height:1.6em}
 </style></head>
 <body>
 <header>
   <h1 id="title">Walk it with us</h1>
   <form id="find"><input id="q" type="search" placeholder="Search an address" aria-label="Search an address"></form>
-  <label><input id="props" type="checkbox"> Property</label>
+  <details id="layers"><summary>Layers</summary><div id="laylist"></div></details>
   <button id="back" class="hide">&larr; All walks</button>
   <label id="synclbl" class="hide" title="Seconds the video starts after the GPS log">Sync (s) <input id="off" type="number" step="0.5"></label>
   <label id="followlbl" class="hide"><input id="follow" type="checkbox" checked> Follow</label>
@@ -86,10 +90,21 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
   // South Waikato District Council public services
   const BASE = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/BaseData/FeatureServer";
   const GEOCODER = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/Locator2025/GeocodeServer";
-  const props = new FeatureLayer({url: BASE + "/20", visible: false, popupEnabled: false, title: "Property",
-    renderer: {type: "simple", symbol: {type: "simple-fill", color: [0,0,0,0], outline: {color: [255,255,255,0.75], width: 1}}}});
+  // council layers for the Layers menu (all public services; each starts off)
+  const SVC = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/";
+  const fl = (url, o) => new FeatureLayer(Object.assign({url, visible: false, outFields: ["*"], defaultPopupTemplateEnabled: true}, o));
+  const LAYERS = [
+    ["Property", [fl(BASE + "/20", {popupEnabled: false,
+      renderer: {type: "simple", symbol: {type: "simple-fill", color: [0,0,0,0], outline: {color: [255,255,255,0.75], width: 1}}}})]],
+    ["CCTV cameras", [fl(SVC + "Street_CCTV_Locations__Public/MapServer/0")]],
+    ["Water", [fl(SVC + "ThreeWaters/FeatureServer/6"), fl(SVC + "ThreeWaters/FeatureServer/5")]],
+    ["Stormwater", [fl(SVC + "ThreeWaters/FeatureServer/10"), fl(SVC + "ThreeWaters/FeatureServer/9")]],
+    ["Wastewater", [fl(SVC + "ThreeWaters/FeatureServer/13"), fl(SVC + "ThreeWaters/FeatureServer/12")]]
+  ];
+  $("laylist").innerHTML = LAYERS.map((l, i) => `<label><input type="checkbox" data-l="${i}"> ${l[0]}</label>`).join("");
+  $("laylist").addEventListener("change", e => LAYERS[+e.target.dataset.l][1].forEach(x => x.visible = e.target.checked));
   const lines = new GraphicsLayer(), spots = new GraphicsLayer(), live = new GraphicsLayer(), found = new GraphicsLayer();
-  const view = new MapView({container: "map", map: new Map({basemap, layers: [props, lines, live, found, spots]}),
+  const view = new MapView({container: "map", map: new Map({basemap, layers: [...LAYERS.flatMap(l => l[1]), lines, live, found, spots]}),
                             center: [175.872, -38.22], zoom: 16, constraints: {snapToZoom: false}});
   const vid = $("vid"), off = $("off"), follow = $("follow");
   const path = pts => new Polyline({paths: [pts.map(p => [p[2], p[1]])], spatialReference: {wkid: 4326}});
@@ -241,7 +256,6 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
       view.goTo({target: pt, zoom: 18}, {duration: 900});
     }
   });
-  $("props").addEventListener("change", e => props.visible = e.target.checked);
 
   $("list").addEventListener("click", e => { const b = e.target.closest(".walk"); if (b) open(+b.dataset.i); });
   $("back").onclick = overview;
