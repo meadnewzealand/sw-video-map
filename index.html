@@ -80,201 +80,193 @@ $("list").insertAdjacentHTML("beforeend", WALKS.map((w, i) => `
     <b><i>${i + 1}</i>${w.title}</b><span>${w.blurb}</span>
     <span>${fmt(w.length)} of video</span></div></button>`).join(""));
 
-require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTileLayer","esri/views/MapView",
-         "esri/Graphic","esri/layers/GraphicsLayer","esri/geometry/Polyline","esri/geometry/Point","esri/geometry/geometryEngine","esri/layers/FeatureLayer"],
-(Map, Basemap, TileLayer, VectorTileLayer, MapView, Graphic, GraphicsLayer, Polyline, Point, geometryEngine, FeatureLayer) => {
-  const basemap = new Basemap({
-    baseLayers: [new TileLayer({url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"})],
-    referenceLayers: [new VectorTileLayer({portalItem: {id: "30d6b8271e1849cd9c3042060001f425"}})]
-  });
+require(["esri/WebMap","esri/views/MapView","esri/Graphic","esri/layers/GraphicsLayer","esri/geometry/Polyline",
+         "esri/geometry/Point","esri/geometry/geometryEngine","esri/geometry/projection"],
+(WebMap, MapView, Graphic, GraphicsLayer, Polyline, Point, geometryEngine, projection) => {
+  // The map, its basemap, layers, symbols and pop-ups all come from this public ArcGIS Online web map.
+  // Change them in Map Viewer; the page picks the changes up on its next load.
+  const WEBMAP_ID = "3e0d2ef2a7f54e6b8e7a95e4b318b492";   // "WalkWithUs", South Waikato DC ArcGIS Online
   // South Waikato District Council public services
   const BASE = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/BaseData/FeatureServer";
   const GEOCODER = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/Locator2025/GeocodeServer";
-  // council layers for the Layers menu (all public services; each starts off)
-  const SVC = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/";
-  const LINE_WIDTH = 1;   // px: every line layer is drawn this thin, keeping the council's colours
-  const thin = s => { if (s && s.type === "simple-line" && s.width > LINE_WIDTH) s.width = LINE_WIDTH;
-                      if (s && s.outline && s.outline.width > LINE_WIDTH) s.outline.width = LINE_WIDTH; };
-  const fl = (url, o) => {
-    const layer = new FeatureLayer(Object.assign({url, visible: false, outFields: ["*"], defaultPopupTemplateEnabled: true}, o));
-    layer.load().then(() => {
-      if (layer.geometryType === "point" || !layer.renderer) return;
-      const r = layer.renderer.clone();
-      [r.symbol, r.defaultSymbol, ...(r.uniqueValueInfos || []).map(i => i.symbol), ...(r.classBreakInfos || []).map(i => i.symbol),
-       ...(r.uniqueValueGroups || []).flatMap(g => g.classes.map(c => c.symbol))].forEach(thin);
-      layer.renderer = r;
-    }).catch(() => {});
-    return layer;
-  };
-  const LAYERS = [
-    ["Property", [fl(BASE + "/20", {popupEnabled: false,
-      renderer: {type: "simple", symbol: {type: "simple-fill", color: [0,0,0,0], outline: {color: [255,255,255,0.75], width: 0.75}}}})]],
-    ["CCTV cameras", [fl(SVC + "Street_CCTV_Locations__Public/MapServer/0")]],
-    ["Water", [fl(SVC + "ThreeWaters/FeatureServer/6"), fl(SVC + "ThreeWaters/FeatureServer/5")]],
-    ["Stormwater", [fl(SVC + "ThreeWaters/FeatureServer/10"), fl(SVC + "ThreeWaters/FeatureServer/9")]],
-    ["Wastewater", [fl(SVC + "ThreeWaters/FeatureServer/13"), fl(SVC + "ThreeWaters/FeatureServer/12")]]
-  ];
-  $("laylist").innerHTML = LAYERS.map((l, i) => `<label><input type="checkbox" data-l="${i}"> ${l[0]}</label>`).join("");
-  $("laylist").addEventListener("change", e => LAYERS[+e.target.dataset.l][1].forEach(x => x.visible = e.target.checked));
-  const lines = new GraphicsLayer(), spots = new GraphicsLayer(), live = new GraphicsLayer(), found = new GraphicsLayer();
-  const view = new MapView({container: "map", map: new Map({basemap, layers: [...LAYERS.flatMap(l => l[1]), lines, live, found, spots]}),
-                            center: [175.872, -38.22], zoom: 16, constraints: {snapToZoom: false}});
+
+  const map = new WebMap({portalItem: {id: WEBMAP_ID}});
+  const lines = new GraphicsLayer({listMode: "hide"}), live = new GraphicsLayer({listMode: "hide"}),
+        found = new GraphicsLayer({listMode: "hide"}), spots = new GraphicsLayer({listMode: "hide"});
+  const view = new MapView({container: "map", map, constraints: {snapToZoom: false}});
   const vid = $("vid"), off = $("off"), follow = $("follow");
-  const path = pts => new Polyline({paths: [pts.map(p => [p[2], p[1]])], spatialReference: {wkid: 4326}});
+  const WGS84 = {wkid: 4326};
 
-  // every walk drawn as a thin line, with a numbered spot at its start
-  WALKS.forEach((w, i) => {
-    w.line = path(w.track);
-    lines.add(new Graphic({geometry: w.line, attributes: {i}, symbol: {type: "simple-line", color: [255,255,255,0.85], width: 4}}));
-    const start = new Point({longitude: w.track[0][2], latitude: w.track[0][1]});
-    spots.addMany([
-      new Graphic({geometry: start, attributes: {i}, symbol: {type: "simple-marker", color: [255,138,0], size: 26, outline: {color: "white", width: 2.5}}}),
-      new Graphic({geometry: start, attributes: {i}, symbol: {type: "text", text: String(i + 1), color: "white", font: {size: 12, weight: "bold"}, yoffset: -4}})
-    ]);
-  });
-  const allExtent = () => geometryEngine.union(WALKS.map(w => w.line)).extent.expand(1.4);
+  Promise.all([view.when(), projection.load()]).then(() => {
+    map.addMany([lines, live, found, spots]);          // walks draw on top of the web map's layers
+    const sr = view.spatialReference;
+    const toView = g => projection.project(g, sr);                      // WGS84 -> map (NZTM)
+    const toWgs = g => (g.spatialReference && g.spatialReference.isWGS84) ? g : projection.project(g, WGS84);
+    const pt = (lat, lon) => toView(new Point({longitude: lon, latitude: lat, spatialReference: WGS84}));
+    const path = pts => toView(new Polyline({paths: [pts.map(p => [p[2], p[1]])], spatialReference: WGS84}));
 
-  let walk = null, done, dot;
-
-  function overview() {
-    walk = null; found.removeAll(); $("status").textContent = ""; vid.pause(); vid.removeAttribute("src"); vid.load();
-    live.removeAll(); spots.visible = true;
-    $("list").classList.remove("hide"); $("player").classList.add("hide");
-    ["back", "followlbl", "synclbl"].forEach(id => $(id).classList.add("hide"));
-    $("title").textContent = "Walk it with us";
-    view.when(() => view.goTo(allExtent(), {duration: 900}));
-    history.replaceState(null, "", location.pathname + location.search);
-  }
-
-  function open(i, startT) {
-    walk = WALKS[i]; $("passing").textContent = "";
-    $("list").classList.add("hide"); $("player").classList.remove("hide");
-    $("back").classList.remove("hide"); $("followlbl").classList.remove("hide");
-    $("synclbl").classList.toggle("hide", !$("synclbl").dataset.show);
-    $("title").textContent = (i + 1) + ". " + walk.title;
-    off.value = walk.offset;
-    vid.poster = walk.poster; vid.src = walk.video;
-    if (startT != null) vid.addEventListener("loadedmetadata", () => seekTo(startT), {once: true});
-    live.removeAll(); spots.visible = false;
-    done = new Graphic({geometry: path(walk.track.slice(0, 1)), symbol: {type: "simple-line", color: [255,138,0], width: 5}});
-    dot = new Graphic({geometry: new Point({longitude: walk.track[0][2], latitude: walk.track[0][1]}),
-      symbol: {type: "simple-marker", color: [255,138,0], size: 16, outline: {color: "white", width: 3}}});
-    live.addMany([done, dot]);
-    view.goTo(walk.line.extent.expand(1.6), {duration: 1200}).then(() => vid.play().catch(() => {}));
-    history.replaceState(null, "", "#walk-" + (i + 1));
-    update();
-  }
-
-  const pos = t => {               // position on the track at track time t
-    const p = walk.track;
-    if (t <= p[0][0]) return p[0];
-    for (let i = 1; i < p.length; i++) if (p[i][0] >= t) {
-      const a = p[i-1], b = p[i], f = (t - a[0]) / ((b[0] - a[0]) || 1);
-      return [t, a[1] + (b[1]-a[1]) * f, a[2] + (b[2]-a[2]) * f];
-    }
-    return p[p.length-1];
-  };
-  function update() {
-    if (!walk) return;
-    const t = vid.currentTime + (+off.value || 0), p = pos(t);
-    dot.geometry = new Point({longitude: p[2], latitude: p[1]});
-    done.geometry = path(walk.track.filter(q => q[0] <= t).concat([p]));
-    if (Date.now() - lastAsk > 1000) { lastAsk = Date.now(); passing(p); }
-    if (follow.checked && !vid.paused && view.extent && !view.extent.expand(0.6).contains(dot.geometry))
-      view.goTo(dot.geometry, {duration: 600});
-  }
-  // nearest address to the dot, from the council's address points
-  let lastAsk = 0;
-  function passing(p) {
-    const q = BASE + "/3/query?f=json&outSR=4326&inSR=4326&geometryType=esriGeometryPoint&geometry=" + p[2] + "," + p[1] +
-              "&distance=35&units=esriSRUnit_Meter&outFields=full_address&returnGeometry=true";
-    fetch(q).then(r => r.json()).then(r => {
-      const k = Math.cos(p[1] * Math.PI / 180);
-      const f = (r.features || []).map(f => ({a: f.attributes.full_address,
-        d: Math.hypot((f.geometry.x - p[2]) * k, f.geometry.y - p[1])})).sort((a, b) => a.d - b.d)[0];
-      $("passing").textContent = f ? "Passing " + f.a : "";
-    }).catch(() => {});
-  }
-  const tick = () => { update(); if (!vid.paused) requestAnimationFrame(tick); };
-  vid.addEventListener("play", tick);
-  vid.addEventListener("seeked", update);
-  off.addEventListener("input", update);
-
-  function nearest(m, w) {         // nearest point on a walk's track: track time and distance (m)
-    const k = Math.cos(m.latitude * Math.PI / 180), p = w.track;
-    let best = {t: p[0][0], d: Infinity};
-    for (let i = 1; i < p.length; i++) {
-      const a = p[i-1], b = p[i];
-      const ax = a[2]*k, ay = a[1], dx = b[2]*k - ax, dy = b[1] - ay, mx = m.longitude*k, my = m.latitude, L = dx*dx + dy*dy;
-      const f = L ? Math.max(0, Math.min(1, ((mx-ax)*dx + (my-ay)*dy) / L)) : 0;
-      const d = Math.hypot(mx - (ax + dx*f), my - (ay + dy*f)) * 111320;
-      if (d < best.d) best = {t: a[0] + (b[0]-a[0]) * f, d};
-    }
-    return best;
-  }
-  const seekTo = t => {
-    const vt = t - (+off.value || 0), max = (vid.duration || 1e9) - 0.05;
-    vid.currentTime = Math.max(0, Math.min(max, vt)); update();
-  };
-
-  // drag the dot along the line
-  let dragging = false;
-  view.on("drag", e => {
-    if (!walk) return;
-    if (e.action === "start") view.hitTest(e, {include: [live]}).then(r => {
-      if (r.results.some(x => x.graphic === dot)) { dragging = true; vid.pause(); }
+    // Layers menu: every feature layer in the web map, ticked if it starts visible
+    const fls = map.allLayers.filter(l => l.type === "feature").toArray();
+    $("laylist").innerHTML = fls.map((l, i) => `<label><input type="checkbox" data-l="${i}"${l.visible ? " checked" : ""}> ${
+      l.title.replace(/^.* - /, "").replace(/</g, "&lt;")}</label>`).join("") || "No layers";
+    $("laylist").addEventListener("change", e => {
+      const l = fls[+e.target.dataset.l]; l.visible = e.target.checked;
+      if (l.visible && l.parent && "visible" in l.parent) l.parent.visible = true;   // switch the group on too
     });
-    if (dragging || e.action === "start") e.stopPropagation();
-    if (!dragging) return;
-    const m = view.toMap(e); if (m) seekTo(nearest(m, walk).t);
-    if (e.action === "end") dragging = false;
-  });
-  view.on("pointer-move", e => view.hitTest(e, {include: [live, spots, lines]}).then(r => {
-    const g = r.results.find(x => x.graphic === dot || (!walk && x.graphic.attributes));
-    view.container.style.cursor = g ? (g.graphic === dot ? "grab" : "pointer") : "";
-  }));
 
-  // clicks: a spot or line opens that walk; on an open walk, the line moves the video
-  view.on("click", e => {
-    if (dragging) return;
-    view.hitTest(e, {include: [spots, lines]}).then(r => {
-      const hit = r.results.find(x => x.graphic.attributes && x.graphic.attributes.i !== undefined);
-      if (!walk) { if (hit) open(hit.graphic.attributes.i); return; }
-      const n = nearest(e.mapPoint, walk);
-      if (n.d <= 40) seekTo(n.t);
-      else if (hit && WALKS[hit.graphic.attributes.i] !== walk) open(hit.graphic.attributes.i);
+    // every walk drawn as a line, with a numbered spot at its start
+    WALKS.forEach((w, i) => {
+      w.line = path(w.track);
+      lines.add(new Graphic({geometry: w.line, attributes: {i}, symbol: {type: "simple-line", color: [255,255,255,0.9], width: 4}}));
+      const start = pt(w.track[0][1], w.track[0][2]);
+      spots.addMany([
+        new Graphic({geometry: start, attributes: {i}, symbol: {type: "simple-marker", color: [255,138,0], size: 26, outline: {color: "white", width: 2.5}}}),
+        new Graphic({geometry: start, attributes: {i}, symbol: {type: "text", text: String(i + 1), color: "white", font: {size: 12, weight: "bold"}, yoffset: -4}})
+      ]);
     });
-  });
+    const allExtent = () => geometryEngine.union(WALKS.map(w => w.line)).extent.expand(1.4);
 
-  // address search with the council locator: opens the walk that passes it, or just zooms there
-  const say = s => $("status").textContent = s;
-  $("find").addEventListener("submit", async e => {
-    e.preventDefault();
-    const q = $("q").value.trim(); if (!q) return;
-    say("Searching…");
-    const r = await fetch(GEOCODER + "/findAddressCandidates?f=json&outSR=4326&maxLocations=1&SingleLine=" + encodeURIComponent(q))
-      .then(r => r.json()).catch(() => ({}));
-    const c = (r.candidates || [])[0];
-    if (!c) { say("No match for " + q + "."); return; }
-    const pt = new Point({longitude: c.location.x, latitude: c.location.y});
-    found.removeAll();
-    found.add(new Graphic({geometry: pt, symbol: {type: "simple-marker", style: "diamond", color: "white", size: 15, outline: {color: [18,60,90], width: 2}}}));
-    let best = null;
-    WALKS.forEach((w, i) => { const n = nearest(pt, w); if (n.d <= 40 && (!best || n.d < best.d)) best = {i, t: n.t, d: n.d}; });
-    if (best) {
-      say(c.address + " is on walk " + (best.i + 1) + ".");
-      if (walk === WALKS[best.i]) seekTo(best.t); else open(best.i, best.t);
-    } else {
-      say(c.address + ": no filmed walk here yet.");
-      view.goTo({target: pt, zoom: 18}, {duration: 900});
+    let walk = null, done, dot;
+    function overview() {
+      walk = null; found.removeAll(); $("status").textContent = ""; vid.pause(); vid.removeAttribute("src"); vid.load();
+      live.removeAll(); spots.visible = true;
+      $("list").classList.remove("hide"); $("player").classList.add("hide");
+      ["back", "followlbl", "synclbl"].forEach(id => $(id).classList.add("hide"));
+      $("title").textContent = "Walk it with us";
+      view.goTo(allExtent(), {duration: 900});
+      history.replaceState(null, "", location.pathname + location.search);
     }
+    function open(i, startT) {
+      walk = WALKS[i]; $("passing").textContent = "";
+      $("list").classList.add("hide"); $("player").classList.remove("hide");
+      $("back").classList.remove("hide"); $("followlbl").classList.remove("hide");
+      $("synclbl").classList.toggle("hide", !$("synclbl").dataset.show);
+      $("title").textContent = (i + 1) + ". " + walk.title;
+      off.value = walk.offset;
+      vid.poster = walk.poster; vid.src = walk.video;
+      if (startT != null) vid.addEventListener("loadedmetadata", () => seekTo(startT), {once: true});
+      live.removeAll(); spots.visible = false;
+      done = new Graphic({geometry: path(walk.track.slice(0, 1)), symbol: {type: "simple-line", color: [255,138,0], width: 5}});
+      dot = new Graphic({geometry: pt(walk.track[0][1], walk.track[0][2]),
+        symbol: {type: "simple-marker", color: [255,138,0], size: 16, outline: {color: "white", width: 3}}});
+      live.addMany([done, dot]);
+      view.goTo(walk.line.extent.expand(1.6), {duration: 1200}).then(() => vid.play().catch(() => {}));
+      history.replaceState(null, "", "#walk-" + (i + 1));
+      update();
+    }
+
+    const pos = t => {               // position on the track at track time t
+      const p = walk.track;
+      if (t <= p[0][0]) return p[0];
+      for (let i = 1; i < p.length; i++) if (p[i][0] >= t) {
+        const a = p[i-1], b = p[i], f = (t - a[0]) / ((b[0] - a[0]) || 1);
+        return [t, a[1] + (b[1]-a[1]) * f, a[2] + (b[2]-a[2]) * f];
+      }
+      return p[p.length-1];
+    };
+    function update() {
+      if (!walk) return;
+      const t = vid.currentTime + (+off.value || 0), p = pos(t);
+      dot.geometry = pt(p[1], p[2]);
+      done.geometry = path(walk.track.filter(q => q[0] <= t).concat([p]));
+      if (Date.now() - lastAsk > 1000) { lastAsk = Date.now(); passing(p); }
+      if (follow.checked && !vid.paused && view.extent && !view.extent.expand(0.6).contains(dot.geometry))
+        view.goTo(dot.geometry, {duration: 600});
+    }
+    // nearest address to the dot, from the council's address points
+    let lastAsk = 0;
+    function passing(p) {
+      const q = BASE + "/3/query?f=json&outSR=4326&inSR=4326&geometryType=esriGeometryPoint&geometry=" + p[2] + "," + p[1] +
+                "&distance=35&units=esriSRUnit_Meter&outFields=full_address&returnGeometry=true";
+      fetch(q).then(r => r.json()).then(r => {
+        const k = Math.cos(p[1] * Math.PI / 180);
+        const f = (r.features || []).map(f => ({a: f.attributes.full_address,
+          d: Math.hypot((f.geometry.x - p[2]) * k, f.geometry.y - p[1])})).sort((a, b) => a.d - b.d)[0];
+        $("passing").textContent = f ? "Passing " + f.a : "";
+      }).catch(() => {});
+    }
+    const tick = () => { update(); if (!vid.paused) requestAnimationFrame(tick); };
+    vid.addEventListener("play", tick);
+    vid.addEventListener("seeked", update);
+    off.addEventListener("input", update);
+
+    function nearest(m, w) {         // nearest point on a walk's track to map point m: track time and distance (m)
+      m = toWgs(m);
+      const k = Math.cos(m.latitude * Math.PI / 180), p = w.track;
+      let best = {t: p[0][0], d: Infinity};
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i-1], b = p[i];
+        const ax = a[2]*k, ay = a[1], dx = b[2]*k - ax, dy = b[1] - ay, mx = m.longitude*k, my = m.latitude, L = dx*dx + dy*dy;
+        const f = L ? Math.max(0, Math.min(1, ((mx-ax)*dx + (my-ay)*dy) / L)) : 0;
+        const d = Math.hypot(mx - (ax + dx*f), my - (ay + dy*f)) * 111320;
+        if (d < best.d) best = {t: a[0] + (b[0]-a[0]) * f, d};
+      }
+      return best;
+    }
+    const seekTo = t => {
+      const vt = t - (+off.value || 0), max = (vid.duration || 1e9) - 0.05;
+      vid.currentTime = Math.max(0, Math.min(max, vt)); update();
+    };
+
+    // drag the dot along the line
+    let dragging = false;
+    view.on("drag", e => {
+      if (!walk) return;
+      if (e.action === "start") view.hitTest(e, {include: [live]}).then(r => {
+        if (r.results.some(x => x.graphic === dot)) { dragging = true; vid.pause(); }
+      });
+      if (dragging || e.action === "start") e.stopPropagation();
+      if (!dragging) return;
+      const m = view.toMap(e); if (m) seekTo(nearest(m, walk).t);
+      if (e.action === "end") dragging = false;
+    });
+    view.on("pointer-move", e => view.hitTest(e, {include: [live, spots, lines]}).then(r => {
+      const g = r.results.find(x => x.graphic === dot || (!walk && x.graphic.attributes));
+      view.container.style.cursor = g ? (g.graphic === dot ? "grab" : "pointer") : "";
+    }));
+
+    // clicks: a spot or line opens that walk; on an open walk, clicking the line moves the video.
+    // Anything else falls through to the web map's own pop-ups.
+    view.on("click", e => {
+      if (dragging) return;
+      view.hitTest(e, {include: [spots, lines]}).then(r => {
+        const hit = r.results.find(x => x.graphic.attributes && x.graphic.attributes.i !== undefined);
+        if (!walk) { if (hit) { view.closePopup && view.closePopup(); open(hit.graphic.attributes.i); } return; }
+        const n = nearest(e.mapPoint, walk);
+        if (n.d <= 12) seekTo(n.t);
+        else if (hit && WALKS[hit.graphic.attributes.i] !== walk) open(hit.graphic.attributes.i);
+      });
+    });
+
+    // address search with the council locator: opens the walk that passes it, or just zooms there
+    const say = s => $("status").textContent = s;
+    $("find").addEventListener("submit", async e => {
+      e.preventDefault();
+      const q = $("q").value.trim(); if (!q) return;
+      say("Searching…");
+      const r = await fetch(GEOCODER + "/findAddressCandidates?f=json&outSR=4326&maxLocations=1&SingleLine=" + encodeURIComponent(q))
+        .then(r => r.json()).catch(() => ({}));
+      const c = (r.candidates || [])[0];
+      if (!c) { say("No match for " + q + "."); return; }
+      const g = new Point({longitude: c.location.x, latitude: c.location.y, spatialReference: WGS84});
+      found.removeAll();
+      found.add(new Graphic({geometry: toView(g), symbol: {type: "simple-marker", style: "diamond", color: "white", size: 15, outline: {color: [18,60,90], width: 2}}}));
+      let best = null;
+      WALKS.forEach((w, i) => { const n = nearest(g, w); if (n.d <= 40 && (!best || n.d < best.d)) best = {i, t: n.t}; });
+      if (best) {
+        say(c.address + " is on walk " + (best.i + 1) + ".");
+        if (walk === WALKS[best.i]) seekTo(best.t); else open(best.i, best.t);
+      } else {
+        say(c.address + ": no filmed walk here yet.");
+        view.goTo({target: toView(g), scale: 2500}, {duration: 900});
+      }
+    });
+
+    $("list").addEventListener("click", e => { const b = e.target.closest(".walk"); if (b) open(+b.dataset.i); });
+    $("back").onclick = overview;
+    const m = location.hash.match(/^#walk-(\d+)$/);   // link straight to a walk: ...#walk-2
+    if (m && WALKS[m[1] - 1]) open(m[1] - 1); else overview();
   });
-
-  $("list").addEventListener("click", e => { const b = e.target.closest(".walk"); if (b) open(+b.dataset.i); });
-  $("back").onclick = overview;
-
-  const m = location.hash.match(/^#walk-(\d+)$/);   // link straight to a walk: ...#walk-2
-  if (m && WALKS[m[1] - 1]) view.when(() => open(m[1] - 1)); else overview();
 });
 }
 </script>
