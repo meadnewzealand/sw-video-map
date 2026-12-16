@@ -42,6 +42,7 @@ video{width:100%;max-height:100%;background:#000}
 <header>
   <h1 id="title">Walk it with us</h1>
   <form id="find"><input id="q" type="search" placeholder="Search an address" aria-label="Search an address"></form>
+  <button id="sv" type="button" title="Open Google Street View here in a new tab">Street View</button>
   <details id="layers"><summary>Layers</summary><div id="laylist"></div></details>
   <button id="back" class="hide">&larr; All walks</button>
   <label id="synclbl" class="hide" title="Seconds the video starts after the GPS log">Sync (s) <input id="off" type="number" step="0.5"></label>
@@ -260,6 +261,19 @@ require(["esri/WebMap","esri/views/MapView","esri/Graphic","esri/layers/Graphics
         say(c.address + ": no filmed walk here yet.");
         view.goTo({target: toView(g), scale: 2500}, {duration: 900});
       }
+    });
+
+    // Google Street View in a new tab (a plain Google Maps link: no key, no cost). Opens at the dot, facing the
+    // direction of travel, or at the centre of the map when no walk is open.
+    $("sv").addEventListener("click", () => {
+      let lat, lon, head = "";
+      if (walk) {
+        const t = vid.currentTime + (+off.value || 0), a = pos(t), b = pos(t + 3);
+        lat = a[1]; lon = a[2];
+        const h = Math.atan2((b[2] - a[2]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI;
+        if (b[1] !== a[1] || b[2] !== a[2]) head = "&heading=" + Math.round((h + 360) % 360);
+      } else { const c = toWgs(view.center); lat = c.latitude; lon = c.longitude; }
+      window.open("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + lat.toFixed(6) + "," + lon.toFixed(6) + head, "_blank", "noopener");
     });
 
     $("list").addEventListener("click", e => { const b = e.target.closest(".walk"); if (b) open(+b.dataset.i); });
