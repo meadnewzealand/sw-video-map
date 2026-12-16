@@ -92,10 +92,23 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
   const GEOCODER = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/Locator2025/GeocodeServer";
   // council layers for the Layers menu (all public services; each starts off)
   const SVC = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/";
-  const fl = (url, o) => new FeatureLayer(Object.assign({url, visible: false, outFields: ["*"], defaultPopupTemplateEnabled: true}, o));
+  const LINE_WIDTH = 1;   // px: every line layer is drawn this thin, keeping the council's colours
+  const thin = s => { if (s && s.type === "simple-line" && s.width > LINE_WIDTH) s.width = LINE_WIDTH;
+                      if (s && s.outline && s.outline.width > LINE_WIDTH) s.outline.width = LINE_WIDTH; };
+  const fl = (url, o) => {
+    const layer = new FeatureLayer(Object.assign({url, visible: false, outFields: ["*"], defaultPopupTemplateEnabled: true}, o));
+    layer.load().then(() => {
+      if (layer.geometryType === "point" || !layer.renderer) return;
+      const r = layer.renderer.clone();
+      [r.symbol, r.defaultSymbol, ...(r.uniqueValueInfos || []).map(i => i.symbol), ...(r.classBreakInfos || []).map(i => i.symbol),
+       ...(r.uniqueValueGroups || []).flatMap(g => g.classes.map(c => c.symbol))].forEach(thin);
+      layer.renderer = r;
+    }).catch(() => {});
+    return layer;
+  };
   const LAYERS = [
     ["Property", [fl(BASE + "/20", {popupEnabled: false,
-      renderer: {type: "simple", symbol: {type: "simple-fill", color: [0,0,0,0], outline: {color: [255,255,255,0.75], width: 1}}}})]],
+      renderer: {type: "simple", symbol: {type: "simple-fill", color: [0,0,0,0], outline: {color: [255,255,255,0.75], width: 0.75}}}})]],
     ["CCTV cameras", [fl(SVC + "Street_CCTV_Locations__Public/MapServer/0")]],
     ["Water", [fl(SVC + "ThreeWaters/FeatureServer/6"), fl(SVC + "ThreeWaters/FeatureServer/5")]],
     ["Stormwater", [fl(SVC + "ThreeWaters/FeatureServer/10"), fl(SVC + "ThreeWaters/FeatureServer/9")]],
