@@ -30,18 +30,25 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);mi
 video{width:100%;max-height:100%;background:#000}
 #info{color:#cfe3ee;padding:8px 12px;font-size:13px;background:var(--deep)}
 #map{min-height:300px}
+#find input{font:inherit;padding:6px 10px;border-radius:6px;border:0;width:min(260px,60vw)}
+#status{font-size:13px;color:#cfe3ee;flex-basis:100%}
+#passing{color:#fff;font-weight:600;padding:8px 12px 0;background:var(--deep);min-height:1.6em}
 </style></head>
 <body>
 <header>
   <h1 id="title">Walk it with us</h1>
+  <form id="find"><input id="q" type="search" placeholder="Search an address" aria-label="Search an address"></form>
+  <label><input id="props" type="checkbox"> Property</label>
   <button id="back" class="hide">&larr; All walks</button>
   <label id="synclbl" class="hide" title="Seconds the video starts after the GPS log">Sync (s) <input id="off" type="number" step="0.5"></label>
   <label id="followlbl" class="hide"><input id="follow" type="checkbox" checked> Follow</label>
+  <span id="status"></span>
 </header>
 <main>
   <div id="left">
     <div id="list"><p>Pick a walk, or click a numbered spot on the map.</p></div>
     <div id="player" class="hide"><video id="vid" controls playsinline></video>
+      <div id="passing"></div>
       <div id="info">The orange dot follows the video. Drag the dot along the line, or click the line, to move the video there.</div></div>
   </div>
   <div id="map"></div>
@@ -70,14 +77,19 @@ $("list").insertAdjacentHTML("beforeend", WALKS.map((w, i) => `
     <span>${fmt(w.length)} of video</span></div></button>`).join(""));
 
 require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTileLayer","esri/views/MapView",
-         "esri/Graphic","esri/layers/GraphicsLayer","esri/geometry/Polyline","esri/geometry/Point","esri/geometry/geometryEngine"],
-(Map, Basemap, TileLayer, VectorTileLayer, MapView, Graphic, GraphicsLayer, Polyline, Point, geometryEngine) => {
+         "esri/Graphic","esri/layers/GraphicsLayer","esri/geometry/Polyline","esri/geometry/Point","esri/geometry/geometryEngine","esri/layers/FeatureLayer"],
+(Map, Basemap, TileLayer, VectorTileLayer, MapView, Graphic, GraphicsLayer, Polyline, Point, geometryEngine, FeatureLayer) => {
   const basemap = new Basemap({
     baseLayers: [new TileLayer({url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"})],
     referenceLayers: [new VectorTileLayer({portalItem: {id: "30d6b8271e1849cd9c3042060001f425"}})]
   });
-  const lines = new GraphicsLayer(), spots = new GraphicsLayer(), live = new GraphicsLayer();
-  const view = new MapView({container: "map", map: new Map({basemap, layers: [lines, live, spots]}),
+  // South Waikato District Council public services
+  const BASE = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/BaseData/FeatureServer";
+  const GEOCODER = "https://maps.southwaikato.govt.nz/server/rest/services/PublicData/Locator2025/GeocodeServer";
+  const props = new FeatureLayer({url: BASE + "/20", visible: false, popupEnabled: false, title: "Property",
+    renderer: {type: "simple", symbol: {type: "simple-fill", color: [0,0,0,0], outline: {color: [255,255,255,0.75], width: 1}}}});
+  const lines = new GraphicsLayer(), spots = new GraphicsLayer(), live = new GraphicsLayer(), found = new GraphicsLayer();
+  const view = new MapView({container: "map", map: new Map({basemap, layers: [props, lines, live, found, spots]}),
                             center: [175.872, -38.22], zoom: 16, constraints: {snapToZoom: false}});
   const vid = $("vid"), off = $("off"), follow = $("follow");
   const path = pts => new Polyline({paths: [pts.map(p => [p[2], p[1]])], spatialReference: {wkid: 4326}});
@@ -97,7 +109,7 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
   let walk = null, done, dot;
 
   function overview() {
-    walk = null; vid.pause(); vid.removeAttribute("src"); vid.load();
+    walk = null; found.removeAll(); $("status").textContent = ""; vid.pause(); vid.removeAttribute("src"); vid.load();
     live.removeAll(); spots.visible = true;
     $("list").classList.remove("hide"); $("player").classList.add("hide");
     ["back", "followlbl", "synclbl"].forEach(id => $(id).classList.add("hide"));
@@ -106,14 +118,15 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
     history.replaceState(null, "", location.pathname + location.search);
   }
 
-  function open(i) {
-    walk = WALKS[i];
+  function open(i, startT) {
+    walk = WALKS[i]; $("passing").textContent = "";
     $("list").classList.add("hide"); $("player").classList.remove("hide");
     $("back").classList.remove("hide"); $("followlbl").classList.remove("hide");
     $("synclbl").classList.toggle("hide", !$("synclbl").dataset.show);
     $("title").textContent = (i + 1) + ". " + walk.title;
     off.value = walk.offset;
     vid.poster = walk.poster; vid.src = walk.video;
+    if (startT != null) vid.addEventListener("loadedmetadata", () => seekTo(startT), {once: true});
     live.removeAll(); spots.visible = false;
     done = new Graphic({geometry: path(walk.track.slice(0, 1)), symbol: {type: "simple-line", color: [255,138,0], width: 5}});
     dot = new Graphic({geometry: new Point({longitude: walk.track[0][2], latitude: walk.track[0][1]}),
@@ -138,8 +151,21 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
     const t = vid.currentTime + (+off.value || 0), p = pos(t);
     dot.geometry = new Point({longitude: p[2], latitude: p[1]});
     done.geometry = path(walk.track.filter(q => q[0] <= t).concat([p]));
+    if (Date.now() - lastAsk > 1000) { lastAsk = Date.now(); passing(p); }
     if (follow.checked && !vid.paused && view.extent && !view.extent.expand(0.6).contains(dot.geometry))
       view.goTo(dot.geometry, {duration: 600});
+  }
+  // nearest address to the dot, from the council's address points
+  let lastAsk = 0;
+  function passing(p) {
+    const q = BASE + "/3/query?f=json&outSR=4326&inSR=4326&geometryType=esriGeometryPoint&geometry=" + p[2] + "," + p[1] +
+              "&distance=35&units=esriSRUnit_Meter&outFields=full_address&returnGeometry=true";
+    fetch(q).then(r => r.json()).then(r => {
+      const k = Math.cos(p[1] * Math.PI / 180);
+      const f = (r.features || []).map(f => ({a: f.attributes.full_address,
+        d: Math.hypot((f.geometry.x - p[2]) * k, f.geometry.y - p[1])})).sort((a, b) => a.d - b.d)[0];
+      $("passing").textContent = f ? "Passing " + f.a : "";
+    }).catch(() => {});
   }
   const tick = () => { update(); if (!vid.paused) requestAnimationFrame(tick); };
   vid.addEventListener("play", tick);
@@ -191,6 +217,31 @@ require(["esri/Map","esri/Basemap","esri/layers/TileLayer","esri/layers/VectorTi
       else if (hit && WALKS[hit.graphic.attributes.i] !== walk) open(hit.graphic.attributes.i);
     });
   });
+
+  // address search with the council locator: opens the walk that passes it, or just zooms there
+  const say = s => $("status").textContent = s;
+  $("find").addEventListener("submit", async e => {
+    e.preventDefault();
+    const q = $("q").value.trim(); if (!q) return;
+    say("Searching…");
+    const r = await fetch(GEOCODER + "/findAddressCandidates?f=json&outSR=4326&maxLocations=1&SingleLine=" + encodeURIComponent(q))
+      .then(r => r.json()).catch(() => ({}));
+    const c = (r.candidates || [])[0];
+    if (!c) { say("No match for " + q + "."); return; }
+    const pt = new Point({longitude: c.location.x, latitude: c.location.y});
+    found.removeAll();
+    found.add(new Graphic({geometry: pt, symbol: {type: "simple-marker", style: "diamond", color: "white", size: 15, outline: {color: [18,60,90], width: 2}}}));
+    let best = null;
+    WALKS.forEach((w, i) => { const n = nearest(pt, w); if (n.d <= 40 && (!best || n.d < best.d)) best = {i, t: n.t, d: n.d}; });
+    if (best) {
+      say(c.address + " is on walk " + (best.i + 1) + ".");
+      if (walk === WALKS[best.i]) seekTo(best.t); else open(best.i, best.t);
+    } else {
+      say(c.address + ": no filmed walk here yet.");
+      view.goTo({target: pt, zoom: 18}, {duration: 900});
+    }
+  });
+  $("props").addEventListener("change", e => props.visible = e.target.checked);
 
   $("list").addEventListener("click", e => { const b = e.target.closest(".walk"); if (b) open(+b.dataset.i); });
   $("back").onclick = overview;
