@@ -402,3 +402,67 @@ def add_route_layer(gis):
     m.update(data=json.dumps(data))
     print("Route layer:", fl.id, "on tour map", m.id)
     return fl
+
+
+def _hosted(gis, title, geojson, snippet):
+    """Find or publish a small hosted feature layer from GeoJSON."""
+    import tempfile
+    me = gis.users.me.username
+    hits = [h for h in gis.content.search(f'title:"{title}" AND owner:{me}', item_type="Feature Layer", max_items=5)
+            if h.title == title]
+    if hits:
+        return hits[0]
+    path = os.path.join(tempfile.mkdtemp(), "data.geojson")
+    json.dump(geojson, open(path, "w"))
+    src = gis.content.folders.get(FOLDER).add({"title": title, "type": "GeoJson", "tags": TAGS, "snippet": snippet},
+                                              file=path).result()
+    fl = src.publish()
+    fl.move(FOLDER)
+    return fl
+
+
+def make_catch_layers(gis):
+    """Hosted layers for the catchment map, then point the catchment web map at them."""
+    feat = lambda geom, name: {"type": "Feature", "properties": {"name": name}, "geometry": geom}
+    zone = _hosted(gis, "Te Waihou - Blue Spring catchment (approx)", {"type": "FeatureCollection", "features": [
+        feat({"type": "Polygon", "coordinates": [CATCHMENT]}, "Where the spring's water comes from")]},
+        "Approximate, after GNS Science / WRC TR 2012/16 Fig 4.5")
+    flow = _hosted(gis, "Te Waihou - underground flow (illustrative)", {"type": "FeatureCollection", "features": [
+        feat({"type": "LineString", "coordinates": FLOW}, "50 to 100 years underground")]}, "Illustrative only")
+    places = _hosted(gis, "Te Waihou - catchment places", {"type": "FeatureCollection", "features": [
+        feat({"type": "Point", "coordinates": [175.8357, -38.0361]}, "Blue Spring"),
+        feat({"type": "Point", "coordinates": [DIVIDE[1], DIVIDE[0]]}, "Mamaku Plateau")]}, "Labels for the catchment map")
+    me = gis.users.me.username
+    route = [h for h in gis.content.search(f'title:"{ROUTE_TITLE}" AND owner:{me}', item_type="Feature Layer",
+                                           max_items=5) if h.title == ROUTE_TITLE][0]
+    sls = lambda c, w, style="esriSLSSolid": {"type": "esriSLS", "style": style, "color": c, "width": w}
+    label = lambda placement: [{"labelExpressionInfo": {"expression": "$feature.name"}, "labelPlacement": placement,
+                                "symbol": {"type": "esriTS", "color": [255, 255, 255, 255],
+                                           "haloColor": [11, 42, 74, 255], "haloSize": 1.5,
+                                           "font": {"family": "Arial", "size": 12, "weight": "bold"}}}]
+    def lyr(lid, title, item, symbol, labels=None):
+        d = {"id": lid, "title": title, "url": item.layers[0].url, "itemId": item.id, "layerType": "ArcGISFeatureLayer",
+             "visibility": True, "opacity": 1, "disablePopup": True,
+             "layerDefinition": {"drawingInfo": {"renderer": {"type": "simple", "symbol": symbol}}}}
+        if labels:
+            d["layerDefinition"]["drawingInfo"]["labelingInfo"] = labels
+            d["showLabels"] = True
+        return d
+    ops = [
+        lyr("zone", "Where the spring's water comes from (approx.)", zone,
+            {"type": "esriSFS", "style": "esriSFSSolid", "color": [31, 181, 201, 95],
+             "outline": sls([255, 255, 255, 230], 2)}),
+        lyr("walkline", "Te Waihou Walkway", route, sls([255, 170, 0, 255], 3)),
+        lyr("flow", "Underground flow", flow, sls([255, 255, 255, 255], 2.5, "esriSLSDash"),
+            label("esriServerLinePlacementAboveAlong")),
+        lyr("places", "Places", places, {"type": "esriSMS", "style": "esriSMSCircle", "size": 11,
+                                         "color": [31, 181, 201, 255], "outline": {"color": [255, 255, 255, 255], "width": 2}},
+            label("esriServerPointLabelPlacementAboveCenter")),
+    ]
+    m = [h for h in gis.content.search(f'title:"{CATCH_TITLE}" AND owner:{me}', item_type="Web Map", max_items=5)
+         if h.title == CATCH_TITLE][0]
+    data = m.get_data()
+    data["operationalLayers"] = ops
+    m.update(data=json.dumps(data))
+    print("Catchment map", m.id, "now uses hosted layers", zone.id, flow.id, places.id)
+    return m
