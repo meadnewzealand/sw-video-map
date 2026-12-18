@@ -412,7 +412,8 @@ def _hosted(gis, title, geojson, snippet):
             if h.title == title]
     if hits:
         return hits[0]
-    path = os.path.join(tempfile.mkdtemp(), "data.geojson")
+    slug = "".join(ch if ch.isalnum() else "_" for ch in title.lower()).strip("_")
+    path = os.path.join(tempfile.mkdtemp(), slug + ".geojson")
     json.dump(geojson, open(path, "w"))
     src = gis.content.folders.get(FOLDER).add({"title": title, "type": "GeoJson", "tags": TAGS, "snippet": snippet},
                                               file=path).result()
