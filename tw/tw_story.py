@@ -48,6 +48,30 @@ STOPS = [
      "spring2", "The Blue Spring", LESLIE[0], LESLIE[1], 250),
 ]
 
+# Items already made in SWDC ArcGIS Online. Looked up by ID first, because a fresh item can take a
+# while to show up in search (a missed search would make a duplicate).
+KNOWN = {
+    "Te Waihou StoryMap - tour map": "24701f83ae114a83b538312e0b65f5c0",
+    "Te Waihou StoryMap - where the water comes from": "e29e3367943f4ebca9f83853ab751db3",
+    "Te Waihou Walkway - route (approx)": "1383d05cdb2e4fcf971894c03eaf5203",
+    "Te Waihou - Blue Spring catchment (approx)": "097194c04576482a8d6d5dc3c9bbdf76",
+    "Te Waihou - underground flow (illustrative)": "c466d899a0a04ec9b8be01a851e7e153",
+    "Te Waihou - catchment places": "f126dfa9109c493f94dd8006b6e0ba21",
+}
+
+
+def _get(gis, title, item_type):
+    """Find one of my items by title: known ID first, then search. None if it doesn't exist yet."""
+    if title in KNOWN:
+        it = gis.content.get(KNOWN[title])
+        if it is not None:
+            return it
+    me = gis.users.me.username
+    hits = [h for h in gis.content.search(f'title:"{title}" AND owner:{me}', item_type=item_type, max_items=10)
+            if h.title == title]
+    return hits[0] if hits else None
+
+
 _TMP = os.path.join(os.getcwd(), "tw_img")
 
 
@@ -109,13 +133,11 @@ def tour_map_json(route):
 
 
 def make_tour_map(gis, route):
-    me = gis.users.me.username
     data = json.dumps(tour_map_json(route))
-    hits = [h for h in gis.content.search(f'title:"{MAP_TITLE}" AND owner:{me}', item_type="Web Map", max_items=10)
-            if h.title == MAP_TITLE]
-    if hits:
-        hits[0].update(data=data)
-        return hits[0]
+    hit = _get(gis, MAP_TITLE, "Web Map")
+    if hit:
+        hit.update(data=data)
+        return hit
     fld = gis.content.folders.get(FOLDER)
     return fld.add({"title": MAP_TITLE, "type": "Web Map", "tags": TAGS, "text": data,
                     "snippet": "Map for the 3D tour in the Te Waihou Walkway StoryMap PoC"}).result()
@@ -351,13 +373,11 @@ def catch_map_json(route):
 
 
 def make_catch_map(gis, route):
-    me = gis.users.me.username
     data = json.dumps(catch_map_json(route))
-    hits = [h for h in gis.content.search(f'title:"{CATCH_TITLE}" AND owner:{me}', item_type="Web Map", max_items=10)
-            if h.title == CATCH_TITLE]
-    if hits:
-        hits[0].update(data=data)
-        return hits[0]
+    hit = _get(gis, CATCH_TITLE, "Web Map")
+    if hit:
+        hit.update(data=data)
+        return hit
     return gis.content.folders.get(FOLDER).add({"title": CATCH_TITLE, "type": "Web Map", "tags": TAGS, "text": data,
                                                 "snippet": "Approximate area that feeds the Blue Spring"}).result()
 
@@ -376,11 +396,9 @@ ROUTE_TITLE = "Te Waihou Walkway - route (approx)"
 def add_route_layer(gis):
     """Publish the walkway line as a hosted layer (3D tours don't draw inline layers) and put it on the tour map."""
     import tempfile
-    me = gis.users.me.username
-    fls = [h for h in gis.content.search(f'title:"{ROUTE_TITLE}" AND owner:{me}', item_type="Feature Layer", max_items=5)
-           if h.title == ROUTE_TITLE]
-    if fls:
-        fl = fls[0]
+    fl = _get(gis, ROUTE_TITLE, "Feature Layer")
+    if fl:
+        pass
     else:
         route = json.loads(urllib.request.urlopen(GH + "tw/route.json").read())
         gj = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Te Waihou Walkway"},
@@ -393,8 +411,7 @@ def add_route_layer(gis):
         fl = src.publish()
         fl.move(FOLDER)
     url = fl.layers[0].url
-    m = [h for h in gis.content.search(f'title:"{MAP_TITLE}" AND owner:{me}', item_type="Web Map", max_items=5)
-         if h.title == MAP_TITLE][0]
+    m = _get(gis, MAP_TITLE, "Web Map")
     data = m.get_data()
     sym = lambda c, w: {"type": "simple", "symbol": {"type": "esriSLS", "style": "esriSLSSolid", "color": c, "width": w}}
     data["operationalLayers"] = [
@@ -411,11 +428,9 @@ def add_route_layer(gis):
 def _hosted(gis, title, geojson, snippet):
     """Find or publish a small hosted feature layer from GeoJSON."""
     import tempfile
-    me = gis.users.me.username
-    hits = [h for h in gis.content.search(f'title:"{title}" AND owner:{me}', item_type="Feature Layer", max_items=5)
-            if h.title == title]
-    if hits:
-        return hits[0]
+    hit = _get(gis, title, "Feature Layer")
+    if hit:
+        return hit
     slug = "".join(ch if ch.isalnum() else "_" for ch in title.lower()).strip("_")
     path = os.path.join(tempfile.mkdtemp(), slug + ".geojson")
     json.dump(geojson, open(path, "w"))
@@ -437,9 +452,7 @@ def make_catch_layers(gis):
     places = _hosted(gis, "Te Waihou - catchment places", {"type": "FeatureCollection", "features": [
         feat({"type": "Point", "coordinates": [175.8357, -38.0361]}, "Blue Spring"),
         feat({"type": "Point", "coordinates": [DIVIDE[1], DIVIDE[0]]}, "Mamaku Plateau")]}, "Labels for the catchment map")
-    me = gis.users.me.username
-    route = [h for h in gis.content.search(f'title:"{ROUTE_TITLE}" AND owner:{me}', item_type="Feature Layer",
-                                           max_items=5) if h.title == ROUTE_TITLE][0]
+    route = _get(gis, ROUTE_TITLE, "Feature Layer")
     sls = lambda c, w, style="esriSLSSolid": {"type": "esriSLS", "style": style, "color": c, "width": w}
     label = lambda placement: [{"labelExpressionInfo": {"expression": "$feature.name"}, "labelPlacement": placement,
                                 "symbol": {"type": "esriTS", "color": [255, 255, 255, 255],
@@ -464,8 +477,7 @@ def make_catch_layers(gis):
                                          "color": [31, 181, 201, 255], "outline": {"color": [255, 255, 255, 255], "width": 2}},
             label("esriServerPointLabelPlacementAboveCenter")),
     ]
-    m = [h for h in gis.content.search(f'title:"{CATCH_TITLE}" AND owner:{me}', item_type="Web Map", max_items=5)
-         if h.title == CATCH_TITLE][0]
+    m = _get(gis, CATCH_TITLE, "Web Map")
     data = m.get_data()
     data["operationalLayers"] = ops
     m.update(data=json.dumps(data))
@@ -549,19 +561,14 @@ def scene_json(zone, route, drops, places):
 
 
 def make_catch_scene(gis):
-    me = gis.users.me.username
-    cmap = [h for h in gis.content.search(f'title:"{CATCH_TITLE}" AND owner:{me}', item_type="Web Map", max_items=5)
-            if h.title == CATCH_TITLE][0]
-    ids = {l["id"]: l.get("itemId") for l in cmap.get_data()["operationalLayers"]}
-    zone, places, route = (gis.content.get(ids[k]) for k in ("zone", "places", "walkline"))
+    zone = _get(gis, "Te Waihou - Blue Spring catchment (approx)", "Feature Layer")
+    places = _get(gis, "Te Waihou - catchment places", "Feature Layer")
+    route = _get(gis, ROUTE_TITLE, "Feature Layer")
     drops = make_drops_layer(gis)
     data = json.dumps(scene_json(zone, route, drops, places))
-    me = gis.users.me.username
-    hits = [h for h in gis.content.search(f'title:"{SCENE_TITLE}" AND owner:{me}', item_type="Web Scene", max_items=5)
-            if h.title == SCENE_TITLE]
-    if hits:
-        hits[0].update(data=data)
-        sc = hits[0]
+    sc = _get(gis, SCENE_TITLE, "Web Scene")
+    if sc:
+        sc.update(data=data)
     else:
         sc = gis.content.folders.get(FOLDER).add({
             "title": SCENE_TITLE, "type": "Web Scene", "tags": TAGS, "text": data,
