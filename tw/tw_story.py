@@ -549,9 +549,11 @@ def scene_json(zone, route, drops, places):
 
 
 def make_catch_scene(gis):
-    zone = _find_fl(gis, "Te Waihou - Blue Spring catchment (approx)")
-    places = _find_fl(gis, "Te Waihou - catchment places")
-    route = _find_fl(gis, ROUTE_TITLE)
+    me = gis.users.me.username
+    cmap = [h for h in gis.content.search(f'title:"{CATCH_TITLE}" AND owner:{me}', item_type="Web Map", max_items=5)
+            if h.title == CATCH_TITLE][0]
+    ids = {l["id"]: l.get("itemId") for l in cmap.get_data()["operationalLayers"]}
+    zone, places, route = (gis.content.get(ids[k]) for k in ("zone", "places", "walkline"))
     drops = make_drops_layer(gis)
     data = json.dumps(scene_json(zone, route, drops, places))
     me = gis.users.me.username
