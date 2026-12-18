@@ -197,10 +197,11 @@ def build(story, tour_map, catch_map=None):
     sc.slides = [
         SidecarSlide(content=[h3("Rain from the Mamaku"),
                               p("Rain soaks into the Mamaku Plateau, at the southern end of the Kaimai Ranges, and "
-                                "travels underground to the spring. The shaded area feeds it: a strip about 22 km "
-                                "long reaching back towards Mamaku. The journey takes 50 to 100 years, about 56 "
-                                "on average.")],
-                     media=catch_view(catch_map) if catch_map else _photo("aerial", "The boardwalk and river from above")),
+                                "seeps down into the rock. Underground it flows about 22 km west beneath the plateau "
+                                "and rises again at the Blue Spring. The shaded area is the land that feeds it. "
+                                "The journey takes 50 to 100 years, about 56 on average."),
+                              p("<em>The underground path is illustrative.</em>")],
+                     media=(scene_view(catch_map) if getattr(catch_map, 'type', '') == 'Web Scene' else catch_view(catch_map)) if catch_map else _photo("aerial", "The boardwalk and river from above")),
         SidecarSlide(content=[h3("Why it's so blue"),
                               p("Underground aquifers filter out the particles, so the water comes up clear "
                                 "blue-green. It flows at 700 litres a second and stays at 11°C all year.")],
@@ -258,6 +259,7 @@ def build(story, tour_map, catch_map=None):
 
     add_tour(story, tour_map, after=intro)
     s._apply_pending()
+    _apply_scene_views(story)
     return story
 
 
@@ -268,8 +270,10 @@ def build_tw(gis):
     route = json.loads(urllib.request.urlopen(GH + "tw/route.json").read())
     tour_map = make_tour_map(gis, route)
     print("Tour map:", tour_map.id)
-    catch_map = make_catch_map(gis, route)
-    print("Catchment map:", catch_map.id)
+    add_route_layer(gis)                 # hosted walkway line back on the tour map
+    make_catch_map(gis, route)
+    make_catch_layers(gis)               # hosted zone / flow / place layers
+    catch_map = make_catch_scene(gis)    # 3D scene for the "Rain from the Mamaku" card
     me = gis.users.me.username
     for old in gis.content.search(f'title:"{TITLE}" AND owner:{me}', item_type="StoryMap", max_items=20):
         if old.title == TITLE and "smstatuspublished" not in old.typeKeywords:
@@ -467,3 +471,125 @@ def make_catch_layers(gis):
     m.update(data=json.dumps(data))
     print("Catchment map", m.id, "now uses hosted layers", zone.id, flow.id, places.id)
     return m
+
+
+
+# ---------- 3D: the water's path under the plateau ----------------------------------
+SCENE_TITLE = "Te Waihou StoryMap - under the plateau (3D)"
+# Illustrative underground path: 76 points every ~300 m from Mamaku (rain soaks in) to the spring.
+# Heights are metres above sea level, kept 35-130 m+ below World Elevation ground (sampled Dec 2026).
+DROPS = [[176.07725,-38.1017],[176.07385,-38.1014],[176.07046,-38.1011],[176.06706,-38.10081],[176.06366,-38.10051],[176.06027,-38.10021],[176.05687,-38.09991],[176.05347,-38.09961],[176.05007,-38.09932],[176.04668,-38.09902],[176.04328,-38.09872],[176.03985,-38.09826],[176.03642,-38.0978],[176.03299,-38.09734],[176.02956,-38.09688],[176.02613,-38.09642],[176.02269,-38.09595],[176.01926,-38.09549],[176.01583,-38.09503],[176.0124,-38.09457],[176.00897,-38.09411],[176.00554,-38.09365],[176.00211,-38.09295],[175.99868,-38.09224],[175.99525,-38.09154],[175.99182,-38.09083],[175.98839,-38.09013],[175.98495,-38.08942],[175.98152,-38.08872],[175.97809,-38.08801],[175.97466,-38.08731],[175.97123,-38.0866],[175.9678,-38.0859],[175.96466,-38.0851],[175.96151,-38.08431],[175.95837,-38.08352],[175.95522,-38.08272],[175.95208,-38.08192],[175.94893,-38.08113],[175.94579,-38.08034],[175.94264,-38.07954],[175.93949,-38.07874],[175.93635,-38.07795],[175.9332,-38.07716],[175.93006,-38.07636],[175.92704,-38.07532],[175.92402,-38.07427],[175.921,-38.07323],[175.91798,-38.07218],[175.91496,-38.07114],[175.91194,-38.0701],[175.90892,-38.06905],[175.9059,-38.06801],[175.90288,-38.06696],[175.89986,-38.06592],[175.89692,-38.06459],[175.89399,-38.06327],[175.89105,-38.06194],[175.88812,-38.06062],[175.88518,-38.05929],[175.88225,-38.05797],[175.87931,-38.05664],[175.87638,-38.05532],[175.87344,-38.05399],[175.87061,-38.05268],[175.86778,-38.05138],[175.86495,-38.05007],[175.86212,-38.04877],[175.85929,-38.04747],[175.85646,-38.04616],[175.85363,-38.04486],[175.8508,-38.04355],[175.84778,-38.04206],[175.84476,-38.04057],[175.84174,-38.03908],[175.8357,-38.0361]]
+DROPS_Z = [576, 537, 511, 488, 466, 446, 426, 408, 390, 372, 355, 339, 323, 307, 292, 278, 264, 250, 236, 223, 210, 198, 186, 175, 163, 152, 142, 132, 122, 113, 104, 95, 87, 79, 71, 64, 57, 51, 44, 39, 33, 28, 24, 20, 16, 12, 9, 6, 4, 2, 0, -1, -2, -3, -3, -3, -2, -1, 0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 42, 50, 58, 67, 78, 93, 119]
+SCENE_CAM = (-38.072, 175.925, 20, 350, 9500, 66)   # target lat, lon, heading, ground, height, tilt
+WORLD_ELEVATION_URL = "https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer"
+_SCENE_VIEWS = []
+
+
+def make_drops_layer(gis):
+    feats = [{"type": "Feature", "properties": {"name": "", "z": z, "seq": i},
+              "geometry": {"type": "Point", "coordinates": p}} for i, (p, z) in enumerate(zip(DROPS, DROPS_Z))]
+    return _hosted(gis, "Te Waihou - underground path (illustrative)", {"type": "FeatureCollection", "features": feats},
+                   "Illustrative path of groundwater from the Mamaku Plateau to the Blue Spring")
+
+
+def _find_fl(gis, title):
+    me = gis.users.me.username
+    return [h for h in gis.content.search(f'title:"{title}" AND owner:{me}', item_type="Feature Layer", max_items=5)
+            if h.title == title][0]
+
+
+def scene_json(zone, route, drops, places):
+    def lyr(lid, title, item, renderer, elev, extra=None):
+        d = {"id": lid, "title": title, "url": item.layers[0].url, "itemId": item.id,
+             "layerType": "ArcGISFeatureLayer", "visibility": True, "opacity": 1, "disablePopup": True,
+             "elevationInfo": elev, "layerDefinition": {"drawingInfo": {"renderer": renderer}}}
+        d.update(extra or {})
+        return d
+    simple = lambda sym: {"type": "simple", "symbol": sym}
+    drape = {"mode": "onTheGround"}
+    label = [{"labelExpressionInfo": {"expression": "$feature.name"}, "labelPlacement": "above-center",
+              "symbol": {"type": "LabelSymbol3D", "symbolLayers": [{
+                  "type": "Text", "material": {"color": [255, 255, 255, 255]}, "size": 14,
+                  "halo": {"color": [11, 42, 74, 255], "size": 1.5}, "font": {"family": "Arial", "weight": "bold"}}]}}]
+    ops = [
+        lyr("zone", "Where the spring's water comes from (approx.)", zone, simple({
+            "type": "PolygonSymbol3D", "symbolLayers": [{"type": "Fill", "material": {"color": [31, 181, 201, 70]},
+                                                         "outline": {"color": [255, 255, 255, 220], "size": 1.5}}]}),
+            drape),
+        lyr("walk", "Te Waihou Walkway", route, simple({
+            "type": "LineSymbol3D", "symbolLayers": [{"type": "Line", "material": {"color": [255, 170, 0, 255]},
+                                                      "size": 3}]}), drape),
+        lyr("drops", "Underground path (illustrative)", drops, simple({
+            "type": "PointSymbol3D", "symbolLayers": [{"type": "Object", "resource": {"primitive": "sphere"},
+                                                       "material": {"color": [90, 225, 255, 255]},
+                                                       "width": 170, "depth": 170, "height": 170, "anchor": "center"}]}),
+            {"mode": "absoluteHeight", "featureExpressionInfo": {"expression": "$feature.z"}, "unit": "meters"}),
+        lyr("places", "Places", places, simple({
+            "type": "PointSymbol3D", "symbolLayers": [{"type": "Icon", "resource": {"primitive": "circle"},
+                                                       "material": {"color": [31, 181, 201, 255]}, "size": 12,
+                                                       "outline": {"color": [255, 255, 255, 255], "size": 2}}]}),
+            {"mode": "relativeToGround"}, {"showLabels": True}),
+    ]
+    ops[3]["layerDefinition"]["drawingInfo"]["labelingInfo"] = label
+    cam, target, dist = _camera(SCENE_CAM[0], SCENE_CAM[1], SCENE_CAM[2], SCENE_CAM[3], SCENE_CAM[4], SCENE_CAM[5])
+    return {
+        "operationalLayers": ops,
+        "baseMap": {"id": "imagery", "title": "Imagery", "baseMapLayers": [{
+            "id": "World_Imagery", "title": "World Imagery", "layerType": "ArcGISTiledMapServiceLayer",
+            "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+            "visibility": True, "opacity": 1}]},
+        "ground": {"layers": [{"id": "globalElevation", "title": "Terrain3D",
+                               "layerType": "ArcGISTiledElevationServiceLayer",
+                               "url": WORLD_ELEVATION_URL, "visibility": True}],
+                   "transparency": 45, "navigationConstraint": {"type": "none"}},
+        "spatialReference": SR, "viewingMode": "global",
+        "initialState": {"environment": {"lighting": {"type": "sun", "directShadowsEnabled": False}},
+                         "viewpoint": {"camera": cam}},
+        "version": "1.32", "authoringApp": "sw_storymap_builder", "authoringAppVersion": "4"}
+
+
+def make_catch_scene(gis):
+    zone = _find_fl(gis, "Te Waihou - Blue Spring catchment (approx)")
+    places = _find_fl(gis, "Te Waihou - catchment places")
+    route = _find_fl(gis, ROUTE_TITLE)
+    drops = make_drops_layer(gis)
+    data = json.dumps(scene_json(zone, route, drops, places))
+    me = gis.users.me.username
+    hits = [h for h in gis.content.search(f'title:"{SCENE_TITLE}" AND owner:{me}', item_type="Web Scene", max_items=5)
+            if h.title == SCENE_TITLE]
+    if hits:
+        hits[0].update(data=data)
+        sc = hits[0]
+    else:
+        sc = gis.content.folders.get(FOLDER).add({
+            "title": SCENE_TITLE, "type": "Web Scene", "tags": TAGS, "text": data,
+            "typeKeywords": "ViewingMode-Global",
+            "snippet": "3D view of the groundwater path from the Mamaku Plateau to the Blue Spring"}).result()
+    print("Scene:", sc.id)
+    return sc
+
+
+def scene_view(scene):
+    from arcgis.apps.storymap import Map as StoryMapMap
+    m = StoryMapMap(item=scene)
+    _SCENE_VIEWS.append(m)
+    return m
+
+
+def _apply_scene_views(story):
+    cam, target, dist = _camera(SCENE_CAM[0], SCENE_CAM[1], SCENE_CAM[2], SCENE_CAM[3], SCENE_CAM[4], SCENE_CAM[5])
+    for m in _SCENE_VIEWS:
+        scale = dist * 3.8
+        w = scale * 0.42
+        data = story._properties["nodes"][m._node]["data"]
+        data.pop("camera", None)
+        data["viewPlacement"] = "extent"
+        data["center"] = target
+        data["zoom"] = math.log2(591657527.591555 / scale)
+        data["extent"] = {"spatialReference": SR, "xmin": target["x"] - w / 2, "ymin": target["y"] - w * 0.28,
+                          "xmax": target["x"] + w / 2, "ymax": target["y"] + w * 0.28}
+        data["viewpoint"] = {"rotation": (360 - cam["heading"]) % 360, "scale": scale,
+                             "targetGeometry": target, "camera": cam}
+        m.alt_text = ("3D view: rain soaks into the Mamaku Plateau and travels underground for 50 to 100 years "
+                      "to the Blue Spring, about 22 km away")
+    _SCENE_VIEWS.clear()
