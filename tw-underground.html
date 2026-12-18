@@ -49,17 +49,18 @@ require(["esri/Map", "esri/views/SceneView", "esri/Graphic", "esri/layers/Graphi
   });
   const map = new Map({
     basemap: new Basemap({baseLayers: [new TileLayer({url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"})]}),
-    ground: {layers: [new Exaggerated()], opacity: 0.72, navigationConstraint: {type: "none"}}
+    ground: {layers: [new Exaggerated()], opacity: 0.8, navigationConstraint: {type: "none"}}
   });
   const draped = new GraphicsLayer({elevationInfo: {mode: "on-the-ground"}});
   const solid = new GraphicsLayer({elevationInfo: {mode: "absolute-height"}});
   map.addMany([draped, solid]);
   const view = new SceneView({container: "v", map, camera: CAM, qualityProfile: "high",
                               environment: {lighting: {directShadowsEnabled: false}}, ui: {components: ["zoom", "compass"]}});
+  window._view = view;
   document.getElementById("replay").onclick = () => view.goTo(CAM, {duration: 1500});
 
   draped.add(new Graphic({geometry: {type: "polygon", rings: [ZONE], spatialReference: SR},
-    symbol: {type: "simple-fill", color: [31, 181, 201, 0.28], outline: {color: [255, 255, 255, 0.9], width: 1.5}}}));
+    symbol: {type: "simple-fill", color: [31, 181, 201, 0.18], outline: {color: [255, 255, 255, 0.9], width: 1.5}}}));
   draped.add(new Graphic({geometry: {type: "polyline", paths: [ROUTE], spatialReference: SR},
     symbol: {type: "simple-line", color: [255, 170, 0], width: 3}}));
 
@@ -69,7 +70,7 @@ require(["esri/Map", "esri/views/SceneView", "esri/Graphic", "esri/layers/Graphi
   // rock above the water: a column from each drop up to the ground
   P.forEach((p, i) => {
     const h = (G[i] - Z[i]) * EX;
-    if (h > 20) solid.add(new Graphic({geometry: pt(p[0], p[1], Z[i] * EX), symbol: obj("cylinder", [150, 110, 70, 0.45], 300, h, "bottom")}));
+    if (h > 20) solid.add(new Graphic({geometry: pt(p[0], p[1], Z[i] * EX), symbol: obj("cylinder", [160, 115, 70, 0.6], 330, h, "bottom")}));
   });
   // the water
   const DROP = [90, 225, 255], BRIGHT = [235, 255, 255];
