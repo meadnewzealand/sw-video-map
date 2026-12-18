@@ -309,7 +309,7 @@ def _fc(lid, title, gtype, feats, symbol, label=None, placement=None):
             "font": {"family": "Arial", "size": 12, "weight": "bold"}}}]
     fs = [{"geometry": dict(g, spatialReference=SR), "attributes": {"OBJECTID": i + 1, "name": n}}
           for i, (g, n) in enumerate(feats)]
-    lyr = {"id": lid, "title": title, "visibility": True, "opacity": 1,
+    lyr = {"id": lid, "title": title, "layerType": "ArcGISFeatureLayer", "visibility": True, "opacity": 1,
            "featureCollection": {"showLegend": False, "layers": [{"layerDefinition": ld, "featureSet": {
                "geometryType": gtype, "features": fs}}]}}
     if label:
