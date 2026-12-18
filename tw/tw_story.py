@@ -258,6 +258,9 @@ def build(story, tour_map):
 
 
 def build_tw(gis):
+    for f in ("sw_data.py", "sw_story.py"):
+        if not os.path.exists(f):
+            open(f, "wb").write(urllib.request.urlopen(GH + "tw/" + f).read())
     route = json.loads(urllib.request.urlopen(GH + "tw/route.json").read())
     tour_map = make_tour_map(gis, route)
     print("Tour map:", tour_map.id)
