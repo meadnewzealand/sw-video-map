@@ -280,3 +280,41 @@ def build_tw(gis):
     item.move(FOLDER)
     print("Story:", f"https://storymaps.arcgis.com/stories/{item.id}/edit")
     return item
+
+
+ROUTE_TITLE = "Te Waihou Walkway - route (approx)"
+
+
+def add_route_layer(gis):
+    """Publish the walkway line as a hosted layer (3D tours don't draw inline layers) and put it on the tour map."""
+    import tempfile
+    me = gis.users.me.username
+    fls = [h for h in gis.content.search(f'title:"{ROUTE_TITLE}" AND owner:{me}', item_type="Feature Layer", max_items=5)
+           if h.title == ROUTE_TITLE]
+    if fls:
+        fl = fls[0]
+    else:
+        route = json.loads(urllib.request.urlopen(GH + "tw/route.json").read())
+        gj = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Te Waihou Walkway"},
+                                                         "geometry": {"type": "LineString", "coordinates": route}}]}
+        path = os.path.join(tempfile.mkdtemp(), "te_waihou_route.geojson")
+        json.dump(gj, open(path, "w"))
+        src = gis.content.folders.get(FOLDER).add({"title": ROUTE_TITLE, "type": "GeoJson", "tags": TAGS,
+                                                   "snippet": "Approximate walkway line traced from LINZ river centrelines"},
+                                                  file=path).result()
+        fl = src.publish()
+        fl.move(FOLDER)
+    url = fl.layers[0].url
+    m = [h for h in gis.content.search(f'title:"{MAP_TITLE}" AND owner:{me}', item_type="Web Map", max_items=5)
+         if h.title == MAP_TITLE][0]
+    data = m.get_data()
+    sym = lambda c, w: {"type": "simple", "symbol": {"type": "esriSLS", "style": "esriSLSSolid", "color": c, "width": w}}
+    data["operationalLayers"] = [
+        {"id": "walk_halo", "title": "Walkway outline", "url": url, "itemId": fl.id, "layerType": "ArcGISFeatureLayer",
+         "visibility": True, "opacity": 1, "layerDefinition": {"drawingInfo": {"renderer": sym([255, 255, 255, 230], 6)}}},
+        {"id": "walk", "title": "Te Waihou Walkway", "url": url, "itemId": fl.id, "layerType": "ArcGISFeatureLayer",
+         "visibility": True, "opacity": 1, "layerDefinition": {"drawingInfo": {"renderer": sym([31, 181, 201, 255], 3.5)}},
+         "popupInfo": {"title": "{name}", "description": "4.7 km, Whites Road (SH28) to Leslie Road. Line is approximate."}}]
+    m.update(data=json.dumps(data))
+    print("Route layer:", fl.id, "on tour map", m.id)
+    return fl
