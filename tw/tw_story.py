@@ -214,20 +214,22 @@ def build(story, tour_map, catch_map=None):
 
     water = h2("Where the water comes from")
     story.add(water)
+    story.add(p("Rain soaks into the Mamaku Plateau, at the southern end of the Kaimai Ranges, and seeps down into "
+                "the rock. Underground it flows about 22 km west beneath the plateau and rises again at the Blue "
+                "Spring. The journey takes 50 to 100 years, about 56 on average. Drag to look around."))
+    em3 = Embed(GH + "tw-underground.html")
+    story.add(em3)
+    n3 = story._properties["nodes"][em3._node]
+    n3["data"].update(display="inline", title="Te Waihou: under the plateau (3D)",
+                      alt="3D view: rain soaks into the Mamaku Plateau and flows underground about 22 km to the Blue Spring")
+    n3.setdefault("config", {})["size"] = "full"
     sc = Sidecar(style="floating-panel")
     story.add(sc)
     sc.slides = [
-        SidecarSlide(content=[h3("Rain from the Mamaku"),
-                              p("Rain soaks into the Mamaku Plateau, at the southern end of the Kaimai Ranges, and "
-                                "seeps down into the rock. Underground it flows about 22 km west beneath the plateau "
-                                "and rises again at the Blue Spring. The shaded area is the land that feeds it. "
-                                "The journey takes 50 to 100 years, about 56 on average."),
-                              p("<em>The underground path is illustrative.</em>")],
-                     media=(scene_view(catch_map) if getattr(catch_map, 'type', '') == 'Web Scene' else catch_view(catch_map)) if catch_map else _photo("aerial", "The boardwalk and river from above")),
         SidecarSlide(content=[h3("Why it's so blue"),
                               p("Underground aquifers filter out the particles, so the water comes up clear "
                                 "blue-green. It flows at 700 litres a second and stays at 11°C all year.")],
-                     media=_photo("weed", "Clear water and green weed in the Waihou River")),
+                     media=_photo("aerial", "The boardwalk and river from above")),
         SidecarSlide(content=[h3("Water for Putāruru"),
                               p("The spring supplies about half of Putāruru and three water bottlers. Bottlers don't "
                                 "draw from the Blue Spring itself; council supplies them under agreement. It's "
@@ -277,7 +279,7 @@ def build(story, tour_map, catch_map=None):
     credits.add(content="<strong>Map</strong>",
                 attribution="Esri World Imagery; walkway traced from LINZ river centrelines (approximate)")
     credits.add(content="<strong>Spring catchment</strong>",
-                attribution="Approximate, after GNS Science for Waikato Regional Council, TR 2012/16 (Figure 4.5)")
+                attribution="Approximate, after GNS Science for Waikato Regional Council, TR 2012/16 (Figure 4.5). 3D: Esri World Imagery and World Elevation, height x4")
 
     add_tour(story, tour_map, after=intro)
     s._apply_pending()
@@ -293,9 +295,7 @@ def build_tw(gis):
     tour_map = make_tour_map(gis, route)
     print("Tour map:", tour_map.id)
     add_route_layer(gis)                 # hosted walkway line back on the tour map
-    make_catch_map(gis, route)
-    make_catch_layers(gis)               # hosted zone / flow / place layers
-    catch_map = make_catch_scene(gis)    # 3D scene for the "Rain from the Mamaku" card
+    catch_map = None                     # the 3D view is now an embedded page (tw-underground.html)
     me = gis.users.me.username
     for old in gis.content.search(f'title:"{TITLE}" AND owner:{me}', item_type="StoryMap", max_items=20):
         if old.title == TITLE and "smstatuspublished" not in old.typeKeywords:
