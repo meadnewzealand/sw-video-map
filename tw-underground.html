@@ -26,11 +26,13 @@ const G = [576, 572, 569, 573, 573, 570, 562, 563, 562, 562, 558, 559, 554, 568,
 const ZONE = [[175.82438,-38.03759],[175.82513,-38.03222],[175.82891,-38.02894],[175.83381,-38.02745],[175.84023,-38.02715],[175.84702,-38.02835],[175.85382,-38.03163],[175.86401,-38.03699],[175.87533,-38.04266],[175.88854,-38.04833],[175.90175,-38.0534],[175.91685,-38.05787],[175.93006,-38.06175],[175.94893,-38.06652],[175.9678,-38.07099],[175.98667,-38.07457],[176.00554,-38.07785],[176.02441,-38.07994],[176.04328,-38.08172],[176.06215,-38.08262],[176.08102,-38.08292],[176.08102,-38.1196],[176.06215,-38.1184],[176.04328,-38.11602],[176.02441,-38.11333],[176.00554,-38.11065],[175.98289,-38.10647],[175.96025,-38.10141],[175.9376,-38.09574],[175.91118,-38.08828],[175.89231,-38.08172],[175.87344,-38.07516],[175.85835,-38.0695],[175.84702,-38.06443],[175.83759,-38.05906],[175.83004,-38.0531],[175.82513,-38.04713],[175.82287,-38.04206],[175.82438,-38.03759]];
 const ROUTE = [[175.81388,-38.01898],[175.81416,-38.01912],[175.81416,-38.0193],[175.81402,-38.01952],[175.814,-38.01977],[175.81412,-38.02006],[175.81413,-38.02033],[175.814,-38.0209],[175.81404,-38.0216],[175.81399,-38.02178],[175.814,-38.02214],[175.81414,-38.02234],[175.81472,-38.02244],[175.81495,-38.02262],[175.81495,-38.02287],[175.81479,-38.02307],[175.81476,-38.02316],[175.81515,-38.02392],[175.81541,-38.02428],[175.81564,-38.02441],[175.81581,-38.02441],[175.81615,-38.02429],[175.81644,-38.02431],[175.81676,-38.02449],[175.81693,-38.02467],[175.81695,-38.0247],[175.81654,-38.02523],[175.81655,-38.02539],[175.81679,-38.02595],[175.81678,-38.0266],[175.81684,-38.02676],[175.81725,-38.02699],[175.81772,-38.02704],[175.81799,-38.0272],[175.81937,-38.02854],[175.81989,-38.02848],[175.82037,-38.0282],[175.82063,-38.0282],[175.82097,-38.0283],[175.82132,-38.02848],[175.82202,-38.02921],[175.82208,-38.02948],[175.82223,-38.02977],[175.82261,-38.03008],[175.8227,-38.03026],[175.82265,-38.03056],[175.82265,-38.03083],[175.82283,-38.03105],[175.82284,-38.03134],[175.8229,-38.03148],[175.8231,-38.03161],[175.82344,-38.03172],[175.82356,-38.03181],[175.82368,-38.03207],[175.82383,-38.03219],[175.82423,-38.03218],[175.82448,-38.03231],[175.82469,-38.03247],[175.82478,-38.03264],[175.82492,-38.03276],[175.82532,-38.03275],[175.82592,-38.03305],[175.82618,-38.03314],[175.82642,-38.03334],[175.82653,-38.03339],[175.82713,-38.03335],[175.82727,-38.0334],[175.82742,-38.03355],[175.82742,-38.0338],[175.82752,-38.03409],[175.82793,-38.03456],[175.82793,-38.03476],[175.82805,-38.03487],[175.82828,-38.03494],[175.82848,-38.03512],[175.82886,-38.03563],[175.8289,-38.03592],[175.82873,-38.03617],[175.82812,-38.03663],[175.82806,-38.0369],[175.82821,-38.03701],[175.82838,-38.03706],[175.82853,-38.03717],[175.82897,-38.03725],[175.82915,-38.03704],[175.8292,-38.03682],[175.8294,-38.03675],[175.82983,-38.03683],[175.83048,-38.03678],[175.83089,-38.03686],[175.83117,-38.03699],[175.83132,-38.03717],[175.83144,-38.03758],[175.83142,-38.03769],[175.83122,-38.03792],[175.83123,-38.03805],[175.83134,-38.03814],[175.83172,-38.03827],[175.83186,-38.03822],[175.83197,-38.03813],[175.83196,-38.03795],[175.83216,-38.03779],[175.83296,-38.03778],[175.8331,-38.03773],[175.83349,-38.03741],[175.83357,-38.03725],[175.83357,-38.03703],[175.83446,-38.03616],[175.83469,-38.03602],[175.83494,-38.03597],[175.83514,-38.03597],[175.83566,-38.03612],[175.83586,-38.03607],[175.83622,-38.03577],[175.83665,-38.03574],[175.83682,-38.03563],[175.83718,-38.03556],[175.83738,-38.03555],[175.8375,-38.03567],[175.83765,-38.03602],[175.83766,-38.0362],[175.83744,-38.03666],[175.83755,-38.03681],[175.83841,-38.03676],[175.83858,-38.03691],[175.83867,-38.03711],[175.83863,-38.03752],[175.83877,-38.03761],[175.83908,-38.03763],[175.8394,-38.03782],[175.83977,-38.03822],[175.84014,-38.03784],[175.8405,-38.0372],[175.842,-38.035]];
 const SR = {wkid: 4326};
-const CAM = {position: {x: 175.925, y: -38.205, z: 4200, spatialReference: SR}, heading: 12, tilt: 74};
+const CAM = {position: {x: 175.85, y: -38.262, z: 10800, spatialReference: SR}, heading: 22, tilt: 67};
 
 require(["esri/Map", "esri/views/SceneView", "esri/Graphic", "esri/layers/GraphicsLayer", "esri/Basemap",
-         "esri/layers/TileLayer", "esri/layers/ElevationLayer", "esri/layers/BaseElevationLayer"],
-(Map, SceneView, Graphic, GraphicsLayer, Basemap, TileLayer, ElevationLayer, BaseElevationLayer) => {
+         "esri/layers/TileLayer", "esri/layers/ElevationLayer", "esri/layers/BaseElevationLayer",
+         "esri/geometry/Mesh", "esri/geometry/support/MeshComponent", "esri/geometry/support/webMercatorUtils"],
+(Map, SceneView, Graphic, GraphicsLayer, Basemap, TileLayer, ElevationLayer, BaseElevationLayer,
+ Mesh, MeshComponent, webMercatorUtils) => {
   // World Elevation with every height multiplied by EX (Esri's custom elevation layer pattern)
   const Exaggerated = BaseElevationLayer.createSubclass({
     load() {
@@ -49,13 +51,14 @@ require(["esri/Map", "esri/views/SceneView", "esri/Graphic", "esri/layers/Graphi
   });
   const map = new Map({
     basemap: new Basemap({baseLayers: [new TileLayer({url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"})]}),
-    ground: {layers: [new Exaggerated()], opacity: 0.8, navigationConstraint: {type: "none"}}
+    ground: {layers: [new Exaggerated()], opacity: 0.6, navigationConstraint: {type: "none"}}
   });
   const draped = new GraphicsLayer({elevationInfo: {mode: "on-the-ground"}});
   const solid = new GraphicsLayer({elevationInfo: {mode: "absolute-height"}});
   map.addMany([draped, solid]);
   const view = new SceneView({container: "v", map, camera: CAM, qualityProfile: "high",
-                              environment: {lighting: {directShadowsEnabled: false}}, ui: {components: ["zoom", "compass"]}});
+                              environment: {lighting: {directShadowsEnabled: false}, atmosphereEnabled: false,
+                                           starsEnabled: false, background: {type: "color", color: [11, 42, 74, 1]}}, ui: {components: ["zoom", "compass"]}});
   window._view = view;
   document.getElementById("replay").onclick = () => view.goTo(CAM, {duration: 1500});
 
@@ -67,11 +70,14 @@ require(["esri/Map", "esri/views/SceneView", "esri/Graphic", "esri/layers/Graphi
   const pt = (lon, lat, z) => ({type: "point", x: lon, y: lat, z, spatialReference: SR});
   const obj = (prim, color, w, h, anchor) => ({type: "point-3d", symbolLayers: [{type: "object", resource: {primitive: prim},
     material: {color}, width: w, depth: w, height: h, anchor}]});
-  // rock above the water: a column from each drop up to the ground
-  P.forEach((p, i) => {
-    const h = (G[i] - Z[i]) * EX;
-    if (h > 20) solid.add(new Graphic({geometry: pt(p[0], p[1], Z[i] * EX), symbol: obj("cylinder", [160, 115, 70, 0.6], 330, h, "bottom")}));
-  });
+  // rock above the water: a wall from the water path up to the ground surface
+  const pos = [], faces = [];
+  P.forEach((p, i) => { const [x, y] = webMercatorUtils.lngLatToXY(p[0], p[1]); pos.push(x, y, Z[i] * EX, x, y, G[i] * EX); });
+  for (let i = 0; i < P.length - 1; i++) { const a = 2 * i; faces.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  solid.add(new Graphic({
+    geometry: new Mesh({vertexAttributes: {position: new Float64Array(pos)}, spatialReference: {wkid: 102100},
+      components: [new MeshComponent({faces: new Uint32Array(faces), material: {color: [150, 105, 60, 0.8], doubleSided: true}})]}),
+    symbol: {type: "mesh-3d", symbolLayers: [{type: "fill", material: {color: [255, 255, 255, 1]}}]}}));
   // the water
   const DROP = [90, 225, 255], BRIGHT = [235, 255, 255];
   const drops = P.map((p, i) => new Graphic({geometry: pt(p[0], p[1], Z[i] * EX), symbol: obj("sphere", DROP, 210, 210, "center")}));
@@ -91,8 +97,8 @@ require(["esri/Map", "esri/views/SceneView", "esri/Graphic", "esri/layers/Graphi
     type: "text", text, size, material: {color: "white"}, halo: {color: [11, 42, 74], size: 1.5}, font: {weight: "bold"}}],
     verticalOffset: {screenLength: 30}, callout: {type: "line", size: 1, color: "white"}}});
   solid.addMany([
-    label(P[0][0], P[0][1], (G[0] + 1500) * EX, "Rain soaks into the Mamaku Plateau", 14),
-    label(P[P.length - 1][0], P[P.length - 1][1], (G[P.length - 1] + 400) * EX, "Blue Spring", 14),
+    label(P[0][0], P[0][1], (G[0] + 450) * EX, "Rain soaks into the Mamaku Plateau", 14),
+    label(P[P.length - 1][0], P[P.length - 1][1], (G[P.length - 1] + 150) * EX, "Blue Spring", 14),
     label(P[45][0], P[45][1], (Z[45] - 120) * EX, "50 to 100 years underground", 13)]);
 
   // animate: a bright pulse flows from Mamaku to the spring; rain falls
