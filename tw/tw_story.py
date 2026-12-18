@@ -162,7 +162,7 @@ def _blue_theme(story):
             r.setdefault("data", {})["themeBaseVariableOverrides"] = dict(BLUE)
 
 
-def build(story, tour_map):
+def build(story, tour_map, catch_map=None):
     s._PENDING.clear()
     _blue_theme(story)
 
@@ -196,9 +196,11 @@ def build(story, tour_map):
     story.add(sc)
     sc.slides = [
         SidecarSlide(content=[h3("Rain from the Mamaku"),
-                              p("The water falls as rain on the Kaimai Ranges and Mamaku Plateau, then takes 50 to "
-                                "100 years to travel underground to the spring.")],
-                     media=_photo("aerial", "The boardwalk and river from above")),
+                              p("Rain soaks into the Mamaku Plateau, at the southern end of the Kaimai Ranges, and "
+                                "travels underground to the spring. The shaded area feeds it: a strip about 22 km "
+                                "long reaching back towards Mamaku. The journey takes 50 to 100 years, about 56 "
+                                "on average.")],
+                     media=catch_view(catch_map) if catch_map else _photo("aerial", "The boardwalk and river from above")),
         SidecarSlide(content=[h3("Why it's so blue"),
                               p("Underground aquifers filter out the particles, so the water comes up clear "
                                 "blue-green. It flows at 700 litres a second and stays at 11°C all year.")],
@@ -251,6 +253,8 @@ def build(story, tour_map):
     credits.add(content="<strong>Walk video</strong>", attribution="Quiet Trails 4k (YouTube) - permission to be confirmed")
     credits.add(content="<strong>Map</strong>",
                 attribution="Esri World Imagery; walkway traced from LINZ river centrelines (approximate)")
+    credits.add(content="<strong>Spring catchment</strong>",
+                attribution="Approximate, after GNS Science for Waikato Regional Council, TR 2012/16 (Figure 4.5)")
 
     add_tour(story, tour_map, after=intro)
     s._apply_pending()
@@ -264,6 +268,8 @@ def build_tw(gis):
     route = json.loads(urllib.request.urlopen(GH + "tw/route.json").read())
     tour_map = make_tour_map(gis, route)
     print("Tour map:", tour_map.id)
+    catch_map = make_catch_map(gis, route)
+    print("Catchment map:", catch_map.id)
     me = gis.users.me.username
     for old in gis.content.search(f'title:"{TITLE}" AND owner:{me}', item_type="StoryMap", max_items=20):
         if old.title == TITLE and "smstatuspublished" not in old.typeKeywords:
@@ -271,7 +277,7 @@ def build_tw(gis):
             print("Deleted old draft", old.id)
     story = StoryMap(gis=gis)
     try:
-        build(story, tour_map)
+        build(story, tour_map, catch_map)
         item = story.save(title=TITLE, tags=TAGS, publish=False)
     except Exception:
         story._item.delete()
@@ -280,6 +286,84 @@ def build_tw(gis):
     item.move(FOLDER)
     print("Story:", f"https://storymaps.arcgis.com/stories/{item.id}/edit")
     return item
+
+
+# ---------- where the water comes from ----------------------------------------------
+CATCH_TITLE = "Te Waihou StoryMap - where the water comes from"
+# Combined total time-of-travel capture zone, traced by eye from GNS Science / Waikato Regional
+# Council TR 2012/16, Figure 4.5 (82 km2 as traced; the report gives 64-92 km2). Approximate.
+CATCHMENT = [[175.82438, -38.03759], [175.82513, -38.03222], [175.82891, -38.02894], [175.83381, -38.02745], [175.84023, -38.02715], [175.84702, -38.02835], [175.85382, -38.03163], [175.86401, -38.03699], [175.87533, -38.04266], [175.88854, -38.04833], [175.90175, -38.0534], [175.91685, -38.05787], [175.93006, -38.06175], [175.94893, -38.06652], [175.9678, -38.07099], [175.98667, -38.07457], [176.00554, -38.07785], [176.02441, -38.07994], [176.04328, -38.08172], [176.06215, -38.08262], [176.08102, -38.08292], [176.08102, -38.1196], [176.06215, -38.1184], [176.04328, -38.11602], [176.02441, -38.11333], [176.00554, -38.11065], [175.98289, -38.10647], [175.96025, -38.10141], [175.9376, -38.09574], [175.91118, -38.08828], [175.89231, -38.08172], [175.87344, -38.07516], [175.85835, -38.0695], [175.84702, -38.06443], [175.83759, -38.05906], [175.83004, -38.0531], [175.82513, -38.04713], [175.82287, -38.04206], [175.82438, -38.03759]]
+FLOW = [[176.07725, -38.1017], [176.04328, -38.09872], [176.00554, -38.09365], [175.9678, -38.0859], [175.93006, -38.07636], [175.89986, -38.06592], [175.87344, -38.05399], [175.8508, -38.04355], [175.83872, -38.03759]]
+DIVIDE = (-38.1012, 176.0770)   # east end of the zone: groundwater divide near Mamaku
+
+
+def _fc(lid, title, gtype, feats, symbol, label=None, placement=None):
+    fields = [{"name": "OBJECTID", "type": "esriFieldTypeOID", "alias": "OBJECTID"},
+              {"name": "name", "type": "esriFieldTypeString", "alias": "Name", "length": 80}]
+    ld = {"name": title, "type": "Feature Layer", "geometryType": gtype, "objectIdField": "OBJECTID",
+          "fields": fields, "drawingInfo": {"renderer": {"type": "simple", "symbol": symbol}}}
+    if label:
+        ld["drawingInfo"]["labelingInfo"] = [{"labelExpressionInfo": {"expression": "$feature.name"},
+                                              "labelPlacement": placement, "symbol": {
+            "type": "esriTS", "color": [255, 255, 255, 255], "haloColor": [11, 42, 74, 255], "haloSize": 1.5,
+            "font": {"family": "Arial", "size": 12, "weight": "bold"}}}]
+    fs = [{"geometry": dict(g, spatialReference=SR), "attributes": {"OBJECTID": i + 1, "name": n}}
+          for i, (g, n) in enumerate(feats)]
+    lyr = {"id": lid, "title": title, "visibility": True, "opacity": 1,
+           "featureCollection": {"showLegend": False, "layers": [{"layerDefinition": ld, "featureSet": {
+               "geometryType": gtype, "features": fs}}]}}
+    if label:
+        lyr["showLabels"] = True
+    return lyr
+
+
+def catch_map_json(route):
+    merc = lambda pts: [list(_xy(lat, lon)) for lon, lat in pts]
+    sls = lambda c, w, style="esriSLSSolid": {"type": "esriSLS", "style": style, "color": c, "width": w}
+    zone = _fc("zone", "Where the spring's water comes from (approx.)", "esriGeometryPolygon",
+               [({"rings": [merc(CATCHMENT)]}, "")],
+               {"type": "esriSFS", "style": "esriSFSSolid", "color": [31, 181, 201, 95],
+                "outline": sls([255, 255, 255, 230], 2)})
+    flow = _fc("flow", "Underground flow", "esriGeometryPolyline",
+               [({"paths": [merc(FLOW)]}, "50 to 100 years underground")],
+               sls([255, 255, 255, 255], 2.5, "esriSLSDash"), True, "esriServerLinePlacementAboveAlong")
+    walk = _fc("walkline", "Te Waihou Walkway", "esriGeometryPolyline", [({"paths": [merc(route)]}, "")],
+               sls([255, 170, 0, 255], 3))
+    x1, y1 = _xy(-38.0361, 175.8357)
+    x2, y2 = _xy(*DIVIDE)
+    pts = _fc("places", "Places", "esriGeometryPoint",
+              [({"x": x1, "y": y1}, "Blue Spring"), ({"x": x2, "y": y2}, "Mamaku Plateau")],
+              {"type": "esriSMS", "style": "esriSMSCircle", "size": 11, "color": [31, 181, 201, 255],
+               "outline": {"color": [255, 255, 255, 255], "width": 2}},
+              True, "esriServerPointLabelPlacementAboveCenter")
+    xs = [p[0] for p in merc(CATCHMENT)]
+    ys = [p[1] for p in merc(CATCHMENT)]
+    return {"operationalLayers": [zone, walk, flow, pts],
+            "baseMap": tour_map_json(route)["baseMap"], "spatialReference": SR,
+            "initialState": {"viewpoint": {"targetGeometry": {"spatialReference": SR, "xmin": min(xs) - 2500,
+                                                              "ymin": min(ys) - 2500, "xmax": max(xs) + 2500,
+                                                              "ymax": max(ys) + 2500}}},
+            "version": "2.31", "authoringApp": "sw_storymap_builder", "authoringAppVersion": "4"}
+
+
+def make_catch_map(gis, route):
+    me = gis.users.me.username
+    data = json.dumps(catch_map_json(route))
+    hits = [h for h in gis.content.search(f'title:"{CATCH_TITLE}" AND owner:{me}', item_type="Web Map", max_items=10)
+            if h.title == CATCH_TITLE]
+    if hits:
+        hits[0].update(data=data)
+        return hits[0]
+    return gis.content.folders.get(FOLDER).add({"title": CATCH_TITLE, "type": "Web Map", "tags": TAGS, "text": data,
+                                                "snippet": "Approximate area that feeds the Blue Spring"}).result()
+
+
+def catch_view(catch_map):
+    from arcgis.apps.storymap import Map as StoryMapMap
+    m = StoryMapMap(item=catch_map)
+    s._PENDING.append(("map", m, s.mercator_extent(-38.078, 175.958, 14), 14,
+                       "Map: the area that feeds the Blue Spring stretches about 22 km east to the Mamaku Plateau"))
+    return m
 
 
 ROUTE_TITLE = "Te Waihou Walkway - route (approx)"
